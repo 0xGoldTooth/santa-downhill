@@ -1,0 +1,2663 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SANTA DOWNHILL</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700;900&display=swap" rel="stylesheet">
+<style>
+  :root { --white:#FFFFFF; --red:#D62828; --gold:#FFD24A; --shadow: 0 2px 8px rgba(0,0,0,0.45); }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html, body { width:100%; height:100%; overflow:hidden; background:#F6C9A8; color:var(--white);
+    font-family:'Rubik', system-ui, -apple-system, 'Segoe UI', sans-serif; user-select:none; -webkit-user-select:none;
+    -webkit-font-smoothing:antialiased; }
+  canvas#game { position:fixed; inset:0; width:100%; height:100%; display:block; }
+  .overlay { position:fixed; inset:0; pointer-events:none; }
+  #vignette { background:radial-gradient(ellipse at 50% 46%, rgba(20,8,30,0) 52%, rgba(20,8,30,0.16) 78%, rgba(20,8,30,0.42) 100%); }
+
+  /* ---------------- HUD ---------------- */
+  #hud { opacity:1; transition:opacity .35s ease; text-shadow:var(--shadow); }
+  #hud.hidden { opacity:0; }
+  #hud > * { transition:opacity .6s ease, transform .6s cubic-bezier(.2,.8,.2,1); }
+  #hud.booting > * { opacity:0; }
+  #hud.booting #speedBox { transform:translateX(-30px); }
+  #hud.booting #scoreBox { transform:translateX(30px); }
+  #hud.booting #logo { transform:translateY(-20px); }
+
+  #logo { position:absolute; left:32px; top:30px; font-size:18px; font-weight:900; letter-spacing:1.6px; color:var(--red); }
+  #logo::before, .title::before { content:attr(data-text); position:absolute; left:0; top:0; z-index:-1; }
+  #logo::before { -webkit-text-stroke:5px #fff; color:#fff; }
+
+  #speedBox { position:absolute; left:32px; bottom:32px; }
+  #speedBox .row { display:flex; align-items:baseline; }
+  #speedNum { font-size:72px; font-weight:900; line-height:.86; font-variant-numeric:tabular-nums; letter-spacing:-1px; }
+  #speedUnit { font-size:22px; font-weight:700; opacity:.85; margin-left:8px; }
+  #speedBar { width:180px; height:6px; border-radius:3px; background:rgba(255,255,255,.28); margin-top:12px; overflow:hidden; box-shadow:0 2px 8px rgba(0,0,0,.25); }
+  #speedFill { width:100%; height:100%; border-radius:3px; background:linear-gradient(90deg,#FFD24A,#FF4A3D); transform-origin:left center; transform:scaleX(.2); }
+
+  #scoreBox { position:absolute; right:32px; bottom:32px; text-align:right; }
+  #score { font-size:56px; font-weight:900; line-height:1; font-variant-numeric:tabular-nums; letter-spacing:-.5px; }
+  #giftRow { display:flex; justify-content:flex-end; align-items:center; gap:10px; margin-top:10px; font-size:22px; font-weight:700; }
+  .giftIcon { position:relative; width:24px; height:21px; background:var(--red); border-radius:3px; box-shadow:0 2px 8px rgba(0,0,0,.4); }
+  .giftIcon::before { content:''; position:absolute; left:10px; top:0; width:4px; height:100%; background:var(--gold); }
+  .giftIcon::after { content:''; position:absolute; left:0; top:8px; width:100%; height:4px; background:var(--gold); }
+  #combo { position:absolute; right:0; bottom:100%; margin-bottom:4px; font-size:36px; font-weight:900; color:var(--gold); opacity:0; transform-origin:right bottom; }
+  #combo.pop { animation:comboPop .5s cubic-bezier(.2,1.7,.4,1) forwards; }
+  @keyframes comboPop { 0%{opacity:0; transform:scale(.3) translateY(14px);} 55%{opacity:1; transform:scale(1.3);} 100%{opacity:1; transform:scale(1);} }
+
+  #warning { position:absolute; top:34px; left:50%; display:flex; align-items:center; gap:14px; padding:10px 28px 10px 20px; border-radius:999px;
+    background:rgba(214,40,40,.9); font-size:26px; font-weight:900; letter-spacing:2px; white-space:nowrap;
+    opacity:0; transform:translate(-50%,-24px) scale(.92); transition:opacity .25s ease, transform .25s cubic-bezier(.2,1.4,.4,1); }
+  #warning.show { opacity:1; transform:translate(-50%,0) scale(1); animation:warnPulse .55s ease-in-out infinite alternate; }
+  @keyframes warnPulse { from{box-shadow:0 0 0 0 rgba(214,40,40,.6), 0 4px 14px rgba(0,0,0,.3);} to{box-shadow:0 0 0 16px rgba(214,40,40,0), 0 4px 14px rgba(0,0,0,.3);} }
+  #warnArrow { width:34px; height:34px; transition:transform .25s ease; }
+  #warnArrow.left { transform:scaleX(-1); }
+
+  /* ---------------- SCREENS ---------------- */
+  .screen { display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; opacity:0; visibility:hidden;
+    transition:opacity .5s ease, visibility .5s; }
+  .screen.show { opacity:1; visibility:visible; }
+  .screen:not(.show) .press { animation:none; }
+  .title { position:relative; z-index:0; font-size:96px; font-weight:900; line-height:1; letter-spacing:2px; color:#fff; text-shadow:0 10px 34px rgba(70,10,24,.5); }
+  .title::before { -webkit-text-stroke:12px var(--red); color:var(--red); }
+  .subtitle { margin-top:22px; font-size:22px; font-weight:500; text-shadow:var(--shadow); }
+  .controls { margin-top:30px; display:flex; flex-wrap:wrap; justify-content:center; gap:10px 26px; font-size:16px; font-weight:500; text-shadow:var(--shadow); }
+  .controls span { white-space:nowrap; }
+  .key { display:inline-block; min-width:30px; padding:3px 9px; margin-right:7px; border-radius:7px; background:rgba(255,255,255,.2); border:1px solid rgba(255,255,255,.55);
+    font-weight:700; text-align:center; }
+  .press { margin-top:40px; font-size:28px; font-weight:900; letter-spacing:3px; text-shadow:var(--shadow); animation:pressPulse 1.15s ease-in-out infinite; }
+  @keyframes pressPulse { 0%,100%{opacity:.5; transform:scale(1);} 50%{opacity:1; transform:scale(1.045);} }
+  #startScreen { justify-content:space-between; padding:8vh 20px 7vh; background:radial-gradient(ellipse at 50% 50%, rgba(24,10,34,0) 38%, rgba(24,10,34,.4) 100%); }
+  #gameOverScreen { background:radial-gradient(ellipse at 50% 45%, rgba(24,10,34,.28) 0%, rgba(24,10,34,.62) 100%); }
+  #gameOverScreen .title { font-size:112px; }
+  .finalScore { margin-top:26px; font-size:76px; font-weight:900; line-height:1; font-variant-numeric:tabular-nums; text-shadow:0 6px 22px rgba(0,0,0,.45); }
+  .finalLabel { font-size:16px; font-weight:700; letter-spacing:3px; opacity:.85; margin-top:6px; text-shadow:var(--shadow); }
+  .stats { margin-top:22px; display:flex; gap:46px; font-size:24px; font-weight:700; text-shadow:var(--shadow); }
+  .stats b { color:var(--gold); font-weight:900; }
+  .newBest { margin-top:14px; font-size:20px; font-weight:900; letter-spacing:2px; color:var(--gold); text-shadow:var(--shadow); opacity:0; transition:opacity .4s ease; }
+  .newBest.show { opacity:1; }
+  #pauseScreen { background:rgba(22,14,36,.46); backdrop-filter:blur(7px); -webkit-backdrop-filter:blur(7px); }
+  #pauseScreen .title { font-size:84px; }
+  #fps { left:auto; right:32px; top:28px; bottom:auto; font-size:13px; font-weight:700; opacity:.8; text-shadow:var(--shadow); display:none; font-variant-numeric:tabular-nums; }
+  #fps.show { display:block; }
+  @media (max-width:900px) {
+    .title { font-size:56px; } .title::before { -webkit-text-stroke-width:8px; }
+    #gameOverScreen .title { font-size:64px; }
+    #speedNum { font-size:52px; } #score { font-size:40px; }
+    #warning { font-size:18px; padding:8px 18px 8px 14px; }
+  }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="vignette" class="overlay"></div>
+
+<div id="hud" class="overlay booting">
+  <div id="logo" data-text="SANTA DOWNHILL">SANTA DOWNHILL</div>
+  <div id="warning">
+    <svg id="warnArrow" viewBox="0 0 48 48" aria-hidden="true">
+      <path d="M6 21h19V11l17 13-17 13V27H6z" fill="#fff"/>
+    </svg>
+    <span>SHARP BEND</span>
+  </div>
+  <div id="speedBox">
+    <div class="row"><span id="speedNum">15</span><span id="speedUnit">mph</span></div>
+    <div id="speedBar"><div id="speedFill"></div></div>
+  </div>
+  <div id="scoreBox">
+    <div id="combo">x2</div>
+    <div id="score">0</div>
+    <div id="giftRow"><span class="giftIcon"></span><span id="giftCount">x 0</span></div>
+  </div>
+</div>
+
+<div id="startScreen" class="screen overlay show">
+  <div class="title" data-text="SANTA DOWNHILL">SANTA DOWNHILL</div>
+  <div class="subtitle">Ride down the mountain. Collect the gifts.</div>
+  <div class="controls">
+    <span><i class="key">A</i><i class="key">D</i>or<i class="key">&larr;</i><i class="key">&rarr;</i>steer</span>
+    <span><i class="key">SPACE</i>brake</span>
+    <span><i class="key">C</i>camera</span>
+    <span><i class="key">H</i>hide HUD</span>
+    <span><i class="key">P</i>pause</span>
+    <span><i class="key">M</i>mute</span>
+    <span><i class="key">R</i>restart</span>
+  </div>
+  <div class="press">PRESS SPACE TO START</div>
+</div>
+
+<div id="gameOverScreen" class="screen overlay">
+  <div class="title" data-text="WIPEOUT!">WIPEOUT!</div>
+  <div class="finalScore" id="finalScore">0</div>
+  <div class="finalLabel">FINAL SCORE</div>
+  <div class="stats">
+    <span>Gifts <b id="finalGifts">0</b></span>
+    <span>Best <b id="finalBest">0</b></span>
+  </div>
+  <div class="newBest" id="newBest">NEW BEST SCORE!</div>
+  <div class="press">PRESS R TO RIDE AGAIN</div>
+</div>
+
+<div id="pauseScreen" class="screen overlay">
+  <div class="title" data-text="PAUSED">PAUSED</div>
+  <div class="press">PRESS P TO RESUME</div>
+</div>
+
+<div id="fps" class="overlay"></div>
+
+<script type="module">
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+/* =====================================================================
+   CONFIG - every tuning number lives here
+   ===================================================================== */
+const CONFIG = {
+  render: {
+    maxPixelRatio: 2,            // cap for devicePixelRatio
+    msaaSamples: 4,              // MSAA on the HDR composer target
+    exposure: 1.1,               // ACESFilmic exposure
+    bloom: { strength: 0.55, radius: 0.6, threshold: 0.82 },
+    shadowMapSize: 2048,
+    shadowExtent: 70,            // half size of the shadow box that follows Santa
+    adaptiveResolution: true,    // drop pixel ratio if the frame rate stays low
+    minPixelRatio: 0.75,         // never go below this, even on a 4K display with a weak GPU
+  },
+  sky: {
+    top: 0x2B3A67, middle: 0xF28C6B, horizon: 0xFFD39A,
+    sunColor: 0xFFE2B0,
+    sunAzimuthDeg: 32,          // degrees to the left of the starting road direction
+    sunElevationDeg: 12,         // low golden-hour sun
+    sunDiscBoost: 2.6,           // HDR multiplier so the disc blooms
+    sunGlow: 0.6,
+    mountains: [                 // far -> near (lighter with distance)
+      { color: 0xD9C2C8, snow: 0xFFF4EA, radius: 1500, elevMin: 0.035, elevMax: 0.105, freq: 3.2 },
+      { color: 0xB8B6D0, snow: 0xFFF8F2, radius: 1250, elevMin: 0.025, elevMax: 0.082, freq: 4.4 },
+      { color: 0x9AA7C7, snow: 0xFFFFFF, radius: 1000, elevMin: 0.012, elevMax: 0.058, freq: 5.6 },
+    ],
+  },
+  fog: { color: 0xF6C9A8, near: 60, far: 420 },
+  lights: {
+    hemiSky: 0xFFE6CC, hemiGround: 0x8FA6C9, hemiIntensity: 0.6,
+    sunColor: 0xFFB37A, sunIntensity: 2.2,
+    fillColor: 0xC4D4FF, fillIntensity: 0.38,   // soft sky fill from behind the camera
+  },
+  world: {
+    chunkLength: 120, samplesPerChunk: 60, controlSpacing: 12,
+    chunksAhead: 5, chunksBehind: 1,
+    slopeDeg: 6,                 // downhill slope of the mountainside
+    roadHalfWidth: 5,
+    roadLift: 0.05,              // road surface sits this far above the terrain plane
+    terrainCell: 40, terrainCells: 32,
+    hillStart: 60, hillEnd: 150, hillHeight: 5,
+  },
+  road: {
+    sCurves: [ { amp: 1 / 130, wavelength: 300 }, { amp: 1 / 260, wavelength: 190 } ],
+    headingRestore: 0.0012,      // keeps the mean heading pointing downhill
+    sharpBend: { everyMin: 300, everyMax: 500, firstMin: 230, firstMax: 340, radiusMin: 28, radiusMax: 36, lengthMin: 50, lengthMax: 60 },
+    rolling: [ { amp: 0.10, wavelength: 48 }, { amp: 0.06, wavelength: 30 } ],
+    bigBump: { everyMin: 400, everyMax: 700, firstMin: 300, firstMax: 450, height: 1.5, length: 16, crest: 0.6, clearBefore: 65, clearAfter: 45 },   // clearBefore/After: distance kept from sharp bends (fair take-off and landing)
+    bank: { heightMin: 0.55, heightMax: 0.95, wobble: 0.03 },
+    fence: { startK: 0.013, stopK: 0.008, offset: 6.45, spacing: 4, postHeight: 1.1 },
+    lights: { spacing: 25, poleOffset: -7.6, poleHeight: 3.4, bulbsPerSpan: 7, sag: 0.75, boost: 2.6,
+      colors: [0xFF4A3D, 0xFFD24A, 0x4ADE80, 0x4AA3FF] },
+  },
+  env: {
+    treesPerSide: 130, treesFarPerSide: 34,
+    treeMinOffset: 13, treeMaxOffset: 45, treeFarOffset: 64,     // measured from the road centre: 8 to 40 units from the road edge
+    treeScaleMin: 0.8, treeScaleMax: 1.6,
+    rocksPerSide: 9,
+    snowCount: 3000, snowBox: [64, 42, 64], snowFall: [1.6, -2.4, 0.6], snowSize: [0.07, 0.2],
+  },
+  physics: {
+    fixedDt: 1 / 120, maxFrameDt: 0.05,
+    gravity: 9, startSpeedMph: 15, maxSpeedMph: 75,
+    // Spec formula: drag = 0.0009*v^2 + 0.6. With 9*sin(6deg) = 0.94 that settles at 43 mph, not the 75 mph the spec
+    // asks for, and it takes minutes to get there. These two constants keep the same drag = a*v^2 + b shape and the
+    // stated 75 mph top speed, and reach ~50 mph in 30 s and ~68 mph in 60 s. Set 0.0009 / 0.6 for the literal formula.
+    dragQuad: 0.00065, dragLin: 0.2,
+    brakeDecel: 22, minBrakeSpeedMph: 10,
+    maxLeanDeg: 25, leanTime: 0.12,
+    leanToLateralAccel: 14, lateralDamping: 3.5,
+    speedSensBase: 1.2, speedSensSlope: 0.5,
+    outwardFactor: 0.9,
+    grip: 18, slideSteerWeight: 0.6, slideRecover: 0.85, slideRecoverTime: 0.25,
+    slideSteerPenalty: 0.5, slideMaxYawDeg: 30, slideAmountRate: 7,
+    iceGrip: 0.25, iceDamping: 0.4,
+    bank: { start: 5, spring: 14, speedLoss: 0.15, cooldown: 0.6, bounce: 0.3, kick: 2.0 },
+    fenceOffset: 6.45, fenceCrashMph: 35, crashBeyond: 6.5,
+    jump: { minMph: 40, gravity: 20, airtimeMin: 0.4, airtimeMax: 0.9, airSteer: 0.3, airYawRate: 0.2, crashYawDeg: 35 },
+    ragdoll: { gravity: 20, restitution: 0.3, friction: 0.8, slowMoScale: 0.25, slowMoTime: 1.0, gameOverDelay: 2.5, giftsMin: 6, giftsMax: 10 },
+  },
+  camera: {
+    near: 0.3, far: 4000, minClearance: 0.45,                       // the lens never gets closer to the snow than this
+    chase: { back: 7, up: 3, lookAhead: 6, lookUp: 1.2, posSmooth: 0.18, lookSmooth: 0.10, bendSwing: 1.5, bendK: 0.03 },
+    rollFollow: 0.35, rollMaxDeg: 9,
+    fov: { min: 60, max: 82, smooth: 0.3, minMph: 15, maxMph: 75 },
+    speed: { back: 1.5, down: 0.4 },
+    shake: { handHeld: 0.03, speedStartMph: 55, speedMax: 0.08, bank: 0.12, landing: 0.16, crash: 0.35, crashDecay: 0.6, noiseFreq: 1.1 },
+    bend: { rise: 0.8, lookAhead: 4, warnTime: 2.5 },
+    jump: { lag: 0.15, drop: 0.5, landBob: 0.22, landBobTime: 0.1 },
+    gift: { fovPunch: 3, punchTime: 0.25 },
+    intro: { orbitRadius: 20, orbitHeight: 8, orbitSpeed: 0.16, duration: 1.6 },
+    crash: { fovStart: 70, fovEnd: 50, orbitRadius: 9, orbitHeight: 3.4, orbitSpeed: 0.28 },
+    modes: [
+      { name: 'chase' },
+      { name: 'low', back: 2, up: 0.6, lookAhead: 5, lookUp: 0.9, fov: 90 },
+      { name: 'side', side: 8, sideMax: 9.4, up: 2.1, lookAhead: 1.5, lookUp: 1.0, fov: 55 },   // sideMax keeps the lens inside the tree line
+      { name: 'front', ahead: 7.5, up: 1.6, lookUp: 0.95, lookAhead: 0, fov: 54 },
+    ],
+  },
+  effects: {
+    speedLines: { startMph: 45, maxOpacity: 0.6 },
+    sprayRate: 280,               // particles per second at full spray
+    sparkleCount: 20,
+    windPuffEvery: [7, 14],
+  },
+  gameplay: {
+    giftPoints: 100, comboWindow: 2, comboMax: 4,
+    giftColors: [0xE63946, 0x2FBF71, 0xF4C430, 0x3B82F6],
+    giftRibbons: [0xFFD24A, 0xFFFFFF, 0xD62828, 0xFFFFFF],
+    giftFloat: 1.0,
+    obstacleStart: 150, obstacleGapStart: 95, obstacleGapEnd: 40, obstacleGapRand: 28, difficultyDist: 4000,
+    iceEvery: [230, 400],
+    bestKey: 'santaDownhill.best',
+  },
+  audio: {
+    masterGain: 0.9, windMax: 0.3, rollMax: 0.26, skidMax: 0.2, bellsGain: 0.035, bellStep: 0.16,
+  },
+};
+
+/* =====================================================================
+   UTILITIES
+   ===================================================================== */
+const PI = Math.PI, TAU = Math.PI * 2, DEG = Math.PI / 180;
+const MPH = 2.2369362920544;                       // 1 m/s in mph (1 unit = 1 meter)
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const lerp = (a, b, t) => a + (b - a) * t;
+const smoothstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const damp = (cur, target, rate, dt) => cur + (target - cur) * (1 - Math.exp(-rate * dt));
+const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function hash2(x, y) {
+  let h = (Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+function vnoise2(x, y) {
+  const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy;
+  const u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
+  return lerp(lerp(hash2(ix, iy), hash2(ix + 1, iy), u), lerp(hash2(ix, iy + 1), hash2(ix + 1, iy + 1), u), v);
+}
+function fbm2(x, y, oct = 3) {
+  let a = 0, amp = 0.5, f = 1, n = 0;
+  for (let i = 0; i < oct; i++) { a += vnoise2(x * f, y * f) * amp; n += amp; amp *= 0.5; f *= 2.03; }
+  return a / n;
+}
+function noise1(x) {                                   // smooth 1D value noise, -1..1 (camera shake)
+  const i = Math.floor(x), f = x - i, u = f * f * f * (f * (f * 6 - 15) + 10);
+  return lerp(hash2(i, 7) * 2 - 1, hash2(i + 1, 7) * 2 - 1, u);
+}
+const _sv = { v: 0 };
+function smoothDamp(cur, target, vel, smoothTime, dt) { // critically damped follow, vel is a {v} ref
+  const omega = 2 / Math.max(1e-4, smoothTime), x = omega * dt;
+  const exp = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x);
+  const change = cur - target, temp = (vel.v + omega * change) * dt;
+  vel.v = (vel.v - omega * temp) * exp;
+  return target + (change + temp) * exp;
+}
+function smoothDampV3(cur, target, vel, smoothTime, dt) {
+  _sv.v = vel.x; cur.x = smoothDamp(cur.x, target.x, _sv, smoothTime, dt); vel.x = _sv.v;
+  _sv.v = vel.y; cur.y = smoothDamp(cur.y, target.y, _sv, smoothTime, dt); vel.y = _sv.v;
+  _sv.v = vel.z; cur.z = smoothDamp(cur.z, target.z, _sv, smoothTime, dt); vel.z = _sv.v;
+  return cur;
+}
+
+/* =====================================================================
+   INPUT
+   ===================================================================== */
+const input = { left: false, right: false, brake: false };
+const GAME_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space', 'KeyA', 'KeyD', 'KeyR', 'KeyP', 'KeyM', 'KeyH', 'KeyC', 'KeyF', 'Enter']);
+window.addEventListener('keydown', (e) => {
+  if (!GAME_KEYS.has(e.code)) return;
+  e.preventDefault();
+  if (e.code === 'ArrowLeft' || e.code === 'KeyA') input.left = true;
+  else if (e.code === 'ArrowRight' || e.code === 'KeyD') input.right = true;
+  else if (e.code === 'Space') input.brake = true;
+  if (!e.repeat) game.onKey(e.code);
+});
+window.addEventListener('keyup', (e) => {
+  if (e.code === 'ArrowLeft' || e.code === 'KeyA') input.left = false;
+  else if (e.code === 'ArrowRight' || e.code === 'KeyD') input.right = false;
+  else if (e.code === 'Space') input.brake = false;
+});
+window.addEventListener('blur', () => { input.left = input.right = input.brake = false; });
+
+/* =====================================================================
+   AUDIO - everything is synthesised with WebAudio
+   ===================================================================== */
+class AudioEngine {
+  constructor() { this.ctx = null; this.muted = false; this._nextBell = 0; this._step = 0; }
+
+  /** Must be called from a user gesture (first key press). */
+  start() {
+    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    const A = CONFIG.audio;
+    const ctx = this.ctx = new AC();
+    this.master = ctx.createGain();
+    this.master.gain.value = this.muted ? 0 : A.masterGain;
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -14; comp.ratio.value = 4;
+    this.master.connect(comp); comp.connect(ctx.destination);
+    const len = Math.floor(ctx.sampleRate * 2), buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    this.noise = buf;
+    this.wind = this._loop('bandpass', 420, 0.5);
+    this.roll = this._loop('lowpass', 160, 0.7);
+    this.skid = this._loop('bandpass', 2600, 1.2);
+    this._startBells();
+  }
+  _loop(type, freq, q) {
+    const ctx = this.ctx, src = ctx.createBufferSource();
+    src.buffer = this.noise; src.loop = true;
+    const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
+    const g = ctx.createGain(); g.gain.value = 0;
+    src.connect(f); f.connect(g); g.connect(this.master); src.start();
+    return { f, g };
+  }
+  setMuted(m) {
+    this.muted = m;
+    if (this.ctx) this.master.gain.setTargetAtTime(m ? 0 : CONFIG.audio.masterGain, this.ctx.currentTime, 0.04);
+  }
+  suspend() { if (this.ctx && this.ctx.state === 'running') this.ctx.suspend(); }
+  resume() { if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume(); }
+
+  /** Continuous layers: wind + board roll rise with speed, skid while sliding or braking. */
+  update(speedFrac, slide, braking, live) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime, A = CONFIG.audio, k = live ? 1 : 0;
+    this.wind.g.gain.setTargetAtTime(k * A.windMax * Math.pow(clamp(speedFrac, 0, 1.1), 1.4), t, 0.12);
+    this.wind.f.frequency.setTargetAtTime(300 + 900 * speedFrac, t, 0.12);
+    this.roll.g.gain.setTargetAtTime(k * A.rollMax * (0.12 + 0.88 * speedFrac), t, 0.08);
+    this.roll.f.frequency.setTargetAtTime(110 + 420 * speedFrac, t, 0.1);
+    this.skid.g.gain.setTargetAtTime(k * A.skidMax * clamp(Math.max(slide, braking * 0.8), 0, 1), t, 0.05);
+  }
+
+  _ping(freq, t, dur, gain, type = 'sine') {
+    const ctx = this.ctx, o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, t);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(gain, t + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(this.master);
+    o.start(t); o.stop(t + dur + 0.03);
+  }
+  _burst(t, dur, gain, type, f0, f1, q = 0.8) {
+    const ctx = this.ctx, src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    src.buffer = this.noise; src.loop = true;
+    f.type = type; f.Q.value = q;
+    f.frequency.setValueAtTime(f0, t);
+    f.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(gain, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(f); f.connect(g); g.connect(this.master);
+    src.start(t, Math.random() * 1.5); src.stop(t + dur + 0.05);
+  }
+  _bell(t, freq, gain) {
+    this._ping(freq, t, 0.2, gain);
+    this._ping(freq * 2.76, t, 0.11, gain * 0.45);
+    this._ping(freq * 5.4, t, 0.06, gain * 0.2);
+  }
+  /** Gift pickup: bright chime that climbs with the combo. */
+  chime(combo = 1) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime, scale = [0, 2, 4, 7, 9, 12, 14, 16];
+    const f = 1046.5 * Math.pow(2, scale[Math.min(combo - 1, scale.length - 1)] / 12);
+    this._ping(f, t, 0.75, 0.2);
+    this._ping(f * 2, t, 0.5, 0.09);
+    this._ping(f * 3.01, t, 0.32, 0.045);
+    this._ping(f * 1.5, t + 0.07, 0.6, 0.1);
+  }
+  thud(strength = 1) {
+    if (!this.ctx) return;
+    const ctx = this.ctx, t = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = 'sine'; o.frequency.setValueAtTime(130, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.2);
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.6 * strength, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.28);
+    o.connect(g); g.connect(this.master); o.start(t); o.stop(t + 0.32);
+    this._burst(t, 0.16, 0.3 * strength, 'lowpass', 700, 160);
+  }
+  bump() { this.thud(0.4); }
+  crash() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.thud(1.3);
+    this._burst(t, 1.1, 0.42, 'bandpass', 1500, 220, 0.7);   // whoosh
+    this._burst(t + 0.05, 0.5, 0.3, 'highpass', 2500, 1200); // snow crunch
+  }
+
+  /** Soft jingle-bells loop (public-domain melody), scheduled a little ahead of time. */
+  _startBells() {
+    const MELODY = [
+      659.25, 659.25, 659.25, 0, 659.25, 659.25, 659.25, 0, 659.25, 783.99, 523.25, 587.33, 659.25, 0, 0, 0,
+      698.46, 698.46, 698.46, 698.46, 698.46, 659.25, 659.25, 659.25, 659.25, 587.33, 587.33, 659.25, 587.33, 0, 783.99, 0,
+    ];
+    const step = CONFIG.audio.bellStep;
+    this._nextBell = this.ctx.currentTime + 0.5;
+    setInterval(() => {
+      const ctx = this.ctx;
+      if (!ctx || ctx.state !== 'running') return;
+      if (this._nextBell < ctx.currentTime) this._nextBell = ctx.currentTime + 0.05;
+      while (this._nextBell < ctx.currentTime + 0.35) {
+        const f = MELODY[this._step % MELODY.length];
+        if (f) {
+          this._bell(this._nextBell, f * 2, CONFIG.audio.bellsGain);
+          this._bell(this._nextBell + step * 0.5, f * 2, CONFIG.audio.bellsGain * 0.5);
+        }
+        this._step++; this._nextBell += step;
+      }
+    }, 100);
+  }
+}
+
+/* =====================================================================
+   RENDERER / SCENE
+   ===================================================================== */
+const canvas = document.getElementById('game');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+let pixelRatio = Math.min(window.devicePixelRatio || 1, CONFIG.render.maxPixelRatio);
+renderer.setPixelRatio(pixelRatio);
+renderer.setSize(window.innerWidth, window.innerHeight, false);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = CONFIG.render.exposure;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog(CONFIG.fog.color, CONFIG.fog.near, CONFIG.fog.far);
+const camera = new THREE.PerspectiveCamera(CONFIG.camera.fov.min, window.innerWidth / window.innerHeight, CONFIG.camera.near, CONFIG.camera.far);
+
+// Sun direction: low, to the front-left of the starting road direction (which is -Z).
+const SUN_DIR = new THREE.Vector3(
+  -Math.sin(CONFIG.sky.sunAzimuthDeg * DEG) * Math.cos(CONFIG.sky.sunElevationDeg * DEG),
+  Math.sin(CONFIG.sky.sunElevationDeg * DEG),
+  -Math.cos(CONFIG.sky.sunAzimuthDeg * DEG) * Math.cos(CONFIG.sky.sunElevationDeg * DEG)).normalize();
+
+/* ---------- sky dome: vertical gradient + soft sun disc ---------- */
+const sky = new THREE.Mesh(new THREE.SphereGeometry(1600, 32, 16), new THREE.ShaderMaterial({
+  side: THREE.BackSide, depthTest: false, depthWrite: false, fog: false,
+  uniforms: {
+    uTop: { value: new THREE.Color(CONFIG.sky.top) }, uMid: { value: new THREE.Color(CONFIG.sky.middle) },
+    uHor: { value: new THREE.Color(CONFIG.sky.horizon) }, uFog: { value: new THREE.Color(CONFIG.fog.color) },
+    uSunDir: { value: SUN_DIR }, uSunCol: { value: new THREE.Color(CONFIG.sky.sunColor) },
+    uDisc: { value: CONFIG.sky.sunDiscBoost }, uGlow: { value: CONFIG.sky.sunGlow },
+  },
+  vertexShader: /* glsl */`
+    varying vec3 vDir;
+    void main() {
+      vDir = position;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }`,
+  fragmentShader: /* glsl */`
+    uniform vec3 uTop, uMid, uHor, uFog, uSunDir, uSunCol;
+    uniform float uDisc, uGlow;
+    varying vec3 vDir;
+    void main() {
+      vec3 d = normalize(vDir);
+      float h = d.y;
+      vec3 col = mix(uHor, uMid, smoothstep(0.0, 0.2, h));
+      col = mix(col, uTop, smoothstep(0.14, 0.78, h));
+      col = mix(uFog, col, smoothstep(-0.07, 0.015, h));          // below the horizon = fog colour
+      float sd = max(dot(d, uSunDir), 0.0);
+      float disc = smoothstep(0.9952, 0.9972, sd);                // ~5 degree soft disc
+      float glow = pow(sd, 90.0) * 0.9 + pow(sd, 12.0) * 0.35 + pow(sd, 3.0) * 0.12;
+      col += uSunCol * (disc * uDisc + glow * uGlow) * smoothstep(-0.02, 0.03, h);
+      gl_FragColor = vec4(col, 1.0);
+    }`,
+}));
+sky.renderOrder = -1000;
+sky.frustumCulled = false;
+scene.add(sky);
+
+/* ---------- three flat mountain silhouette layers ---------- */
+function buildMountains() {
+  const group = new THREE.Group();
+  const fogC = new THREE.Color(CONFIG.fog.color);
+  const rows = 4;
+  CONFIG.sky.mountains.forEach((L, li) => {
+    const N = 240, pos = [], col = [], idx = [];
+    const base = new THREE.Color(L.color), snow = new THREE.Color(L.snow);
+    for (let i = 0; i <= N; i++) {
+      const a = (i / N) * TAU, cx = Math.cos(a), sz = Math.sin(a);
+      const n = fbm2(cx * L.freq + 40 + li * 17.3, sz * L.freq + 40, 4);
+      const ridge = lerp(L.elevMin, L.elevMax, Math.pow(clamp((n - 0.25) / 0.5, 0, 1), 1.3));
+      const top = Math.tan(ridge) * L.radius, bot = -L.radius * 0.17;
+      const jag = hash2(i % N, li * 7 + 3);
+      const ys = [bot, top * (0.42 + jag * 0.12), top * (0.74 + jag * 0.14), top];
+      const cs = [fogC, base, base, snow];
+      for (let k = 0; k < rows; k++) { pos.push(cx * L.radius, ys[k], sz * L.radius); col.push(cs[k].r, cs[k].g, cs[k].b); }
+      if (i < N) for (let k = 0; k < rows - 1; k++) {
+        const o = i * rows + k, n2 = o + rows;
+        idx.push(o, o + 1, n2, o + 1, n2 + 1, n2);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    geo.setIndex(idx);
+    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide, depthTest: false, depthWrite: false }));
+    m.renderOrder = -900 + li;
+    m.frustumCulled = false;
+    group.add(m);
+  });
+  return group;
+}
+const mountains = buildMountains();
+scene.add(mountains);
+
+/* ---------- lights ---------- */
+const hemi = new THREE.HemisphereLight(CONFIG.lights.hemiSky, CONFIG.lights.hemiGround, CONFIG.lights.hemiIntensity);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight(CONFIG.lights.sunColor, CONFIG.lights.sunIntensity);
+sun.castShadow = true;
+sun.shadow.mapSize.set(CONFIG.render.shadowMapSize, CONFIG.render.shadowMapSize);
+{
+  const SE = CONFIG.render.shadowExtent, cam = sun.shadow.camera;
+  cam.left = -SE; cam.right = SE; cam.top = SE; cam.bottom = -SE; cam.near = 1; cam.far = 420;
+  cam.updateProjectionMatrix();
+}
+sun.shadow.bias = -0.0005;
+sun.shadow.normalBias = 0.08;
+scene.add(sun, sun.target);
+const fill = new THREE.DirectionalLight(CONFIG.lights.fillColor, CONFIG.lights.fillIntensity);
+fill.position.set(0.45, 0.55, 1).normalize();
+scene.add(fill);
+
+// Shadow box follows Santa, snapped to shadow-map texels so shadows never shimmer.
+const _lr = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), SUN_DIR).normalize();
+const _lu = new THREE.Vector3().crossVectors(SUN_DIR, _lr).normalize();
+const _focus = new THREE.Vector3();
+function updateSunShadow(focus) {
+  const texel = (CONFIG.render.shadowExtent * 2) / CONFIG.render.shadowMapSize;
+  const r = Math.round(focus.dot(_lr) / texel) * texel;
+  const u = Math.round(focus.dot(_lu) / texel) * texel;
+  const d = focus.dot(SUN_DIR);
+  _focus.set(0, 0, 0).addScaledVector(_lr, r).addScaledVector(_lu, u).addScaledVector(SUN_DIR, d);
+  sun.target.position.copy(_focus);
+  sun.position.copy(_focus).addScaledVector(SUN_DIR, 200);
+  sun.target.updateMatrixWorld();
+}
+
+/* =====================================================================
+   SHARED GEOMETRY / MATERIAL HELPERS
+   ===================================================================== */
+const _m4 = new THREE.Matrix4();
+/** Merge primitives into one geometry with per-vertex colours: parts = [{ geo, color }] */
+function mergeColored(parts) {
+  const list = [];
+  let total = 0;
+  for (const p of parts) {
+    const g = p.geo.index ? p.geo.toNonIndexed() : p.geo;
+    list.push([g, new THREE.Color(p.color)]);
+    total += g.attributes.position.count;
+  }
+  const pos = new Float32Array(total * 3), nor = new Float32Array(total * 3), col = new Float32Array(total * 3);
+  let o = 0;
+  for (const [g, c] of list) {
+    const n = g.attributes.position.count;
+    pos.set(g.attributes.position.array, o * 3);
+    nor.set(g.attributes.normal.array, o * 3);
+    for (let i = 0; i < n; i++) { col[(o + i) * 3] = c.r; col[(o + i) * 3 + 1] = c.g; col[(o + i) * 3 + 2] = c.b; }
+    o += n;
+    g.dispose();
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  out.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  out.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return out;
+}
+
+/** Grid mesh from a callback; normals come from central differences so chunk seams match exactly. */
+function buildGrid(nRows, nCols, fn, r0 = 0, r1 = nRows - 1) {
+  const n = nRows * nCols;
+  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = new Float32Array(n * 2), col = new Float32Array(n * 3);
+  const v = { x: 0, y: 0, z: 0, u: 0, v: 0, r: 1, g: 1, b: 1 };
+  for (let r = 0; r < nRows; r++) for (let c = 0; c < nCols; c++) {
+    fn(r, c, v);
+    const i = r * nCols + c;
+    pos[i * 3] = v.x; pos[i * 3 + 1] = v.y; pos[i * 3 + 2] = v.z;
+    uv[i * 2] = v.u; uv[i * 2 + 1] = v.v;
+    col[i * 3] = v.r; col[i * 3 + 1] = v.g; col[i * 3 + 2] = v.b;
+  }
+  const at = (r, c, k) => pos[(clamp(r, 0, nRows - 1) * nCols + clamp(c, 0, nCols - 1)) * 3 + k];
+  for (let r = 0; r < nRows; r++) for (let c = 0; c < nCols; c++) {
+    const ux = at(r, c + 1, 0) - at(r, c - 1, 0), uy = at(r, c + 1, 1) - at(r, c - 1, 1), uz = at(r, c + 1, 2) - at(r, c - 1, 2);
+    const vx = at(r + 1, c, 0) - at(r - 1, c, 0), vy = at(r + 1, c, 1) - at(r - 1, c, 1), vz = at(r + 1, c, 2) - at(r - 1, c, 2);
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    const l = Math.hypot(nx, ny, nz) || 1, i = (r * nCols + c) * 3;
+    nor[i] = nx / l; nor[i + 1] = ny / l; nor[i + 2] = nz / l;
+  }
+  const idx = [];
+  for (let r = r0; r < r1; r++) for (let c = 0; c < nCols - 1; c++) {
+    const a = r * nCols + c, b = a + 1, d = a + nCols, e = d + 1;
+    idx.push(a, b, d, b, e, d);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  geo.setIndex(idx);
+  return geo;
+}
+
+function buildTreeGeometry(layers, width) {
+  const parts = [];
+  const trunkH = 1.1;
+  parts.push({ geo: new THREE.CylinderGeometry(0.16, 0.24, trunkH, 6, 1, true).translate(0, trunkH / 2, 0), color: 0x5A3B26 });
+  const greens = [0x1F5E46, 0x256B4F, 0x2E7D5B, 0x33885F];
+  let y = 0.8, r = 1.55 * width, h = 2.0;
+  for (let i = 0; i < layers; i++) {
+    parts.push({ geo: new THREE.ConeGeometry(r, h, 9, 1, true).translate(0, y + h / 2, 0), color: greens[Math.min(i, greens.length - 1)] });
+    // snow cap: same apex, jagged lower edge (every base vertex reaches a different depth, always outside the green cone)
+    const snow = new THREE.ConeGeometry(1, 1, 9, 1, true), p = snow.attributes.position;
+    for (let k = 0; k < p.count; k++) {
+      if (p.getY(k) > 0) { p.setXYZ(k, 0, y + h + 0.03, 0); continue; }
+      const a = Math.atan2(p.getZ(k), p.getX(k));
+      const d = (0.5 + 0.3 * hash2(k % 9, i + layers * 10)) * h, rad = 1.07 * r * d / h;
+      p.setXYZ(k, Math.cos(a) * rad, y + h + 0.03 - d, Math.sin(a) * rad);
+    }
+    parts.push({ geo: snow, color: 0xF4F7FB });
+    y += h * 0.55; r *= 0.74; h *= 0.86;
+  }
+  return mergeColored(parts);
+}
+
+function buildRockGeometry(radius, detail) {
+  const g = new THREE.IcosahedronGeometry(radius, detail);
+  const p = g.attributes.position, cache = new Map();
+  for (let i = 0; i < p.count; i++) {
+    const key = Math.round(p.getX(i) * 100) + '_' + Math.round(p.getY(i) * 100) + '_' + Math.round(p.getZ(i) * 100);
+    let s = cache.get(key);
+    if (s === undefined) { s = 0.78 + hash2(cache.size, 91) * 0.44; cache.set(key, s); }
+    p.setXYZ(i, p.getX(i) * s, p.getY(i) * s * 0.8, p.getZ(i) * s);
+  }
+  const col = new Float32Array(p.count * 3);
+  const gray = new THREE.Color(0x8A93A6), white = new THREE.Color(0xF4F7FB), c = new THREE.Color();
+  for (let i = 0; i < p.count; i++) {
+    const t = smoothstep(0.1, 0.45, p.getY(i) / radius + (hash2(i, 5) - 0.5) * 0.3);
+    c.copy(gray).lerp(white, t);
+    col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  return g;
+}
+
+function buildSnowmanGeometry() {
+  const S = 0xF4F7FB, K = 0x15151A, parts = [];
+  const add = (geo, color, x, y, z) => parts.push({ geo: geo.translate(x, y, z), color });
+  add(new THREE.SphereGeometry(0.52, 18, 14), S, 0, 0.42, 0);
+  add(new THREE.SphereGeometry(0.38, 16, 12), S, 0, 1.08, 0);
+  add(new THREE.SphereGeometry(0.27, 14, 10), S, 0, 1.55, 0);
+  add(new THREE.ConeGeometry(0.045, 0.24, 8).rotateX(PI / 2), 0xF28C28, 0, 1.55, 0.37);
+  add(new THREE.SphereGeometry(0.03, 6, 5), K, 0.09, 1.63, 0.235);
+  add(new THREE.SphereGeometry(0.03, 6, 5), K, -0.09, 1.63, 0.235);
+  for (const y of [1.2, 1.08, 0.96]) add(new THREE.SphereGeometry(0.035, 6, 5), K, 0, y, Math.sqrt(0.38 * 0.38 - (y - 1.08) * (y - 1.08)) + 0.01);
+  add(new THREE.CylinderGeometry(0.25, 0.25, 0.03, 14), K, 0, 1.80, 0);
+  add(new THREE.CylinderGeometry(0.16, 0.17, 0.24, 14), K, 0, 1.93, 0);
+  add(new THREE.CylinderGeometry(0.172, 0.172, 0.05, 14), 0xD62828, 0, 1.845, 0);
+  add(new THREE.TorusGeometry(0.25, 0.06, 8, 16).rotateX(PI / 2), 0x2E7D5B, 0, 1.37, 0);
+  add(new THREE.CylinderGeometry(0.018, 0.024, 0.55, 5).rotateZ(-1.1), 0x5A3B26, 0.55, 1.25, 0);
+  add(new THREE.CylinderGeometry(0.018, 0.024, 0.55, 5).rotateZ(1.1), 0x5A3B26, -0.55, 1.25, 0);
+  return mergeColored(parts);
+}
+
+function buildSledGeometry() {
+  const W = 0x8A5A2B, R = 0xC1121F, parts = [];
+  const box = (w, h, d, x, y, z, color, rx = 0) => parts.push({ geo: new THREE.BoxGeometry(w, h, d).rotateX(rx).translate(x, y, z), color });
+  for (const x of [-0.26, 0.26]) {
+    box(0.05, 0.05, 1.5, x, 0.03, 0, W);
+    box(0.05, 0.05, 0.34, x, 0.14, 0.86, W, -0.9);
+    for (const z of [-0.5, 0.1, 0.6]) box(0.04, 0.14, 0.04, x, 0.12, z, W);
+  }
+  for (const z of [-0.5, 0.1, 0.6]) box(0.6, 0.04, 0.06, 0, 0.2, z, W);
+  for (const x of [-0.21, -0.07, 0.07, 0.21]) box(0.1, 0.03, 1.25, x, 0.235, 0.05, R);
+  return mergeColored(parts);
+}
+
+function buildRibbonGeometry() {
+  const parts = [];
+  parts.push({ geo: new THREE.BoxGeometry(0.54, 0.54, 0.11), color: 0xffffff });
+  parts.push({ geo: new THREE.BoxGeometry(0.11, 0.54, 0.54), color: 0xffffff });
+  parts.push({ geo: new THREE.SphereGeometry(0.075, 8, 6).scale(1.4, 0.8, 0.8).translate(0.09, 0.31, 0), color: 0xffffff });
+  parts.push({ geo: new THREE.SphereGeometry(0.075, 8, 6).scale(1.4, 0.8, 0.8).translate(-0.09, 0.31, 0), color: 0xffffff });
+  return mergeColored(parts);
+}
+
+function makeRoadTexture() {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 512;
+  const g = c.getContext('2d'), rnd = mulberry32(2024);
+  g.fillStyle = '#3A3F4A';
+  g.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 11000; i++) {                              // asphalt grain
+    g.fillStyle = rnd() < 0.5 ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.07)';
+    g.fillRect(rnd() * 512, rnd() * 512, 1 + rnd() * 1.5, 1 + rnd() * 1.5);
+  }
+  for (const [x0, x1] of [[0, 84], [512, 428]]) {                // snow dust creeping in from the edges
+    const gr = g.createLinearGradient(x0, 0, x1, 0);
+    gr.addColorStop(0, 'rgba(244,247,251,0.6)');
+    gr.addColorStop(1, 'rgba(244,247,251,0)');
+    g.fillStyle = gr;
+    g.fillRect(Math.min(x0, x1), 0, Math.abs(x1 - x0), 512);
+  }
+  for (let i = 0; i < 3000; i++) {
+    const d = Math.pow(rnd(), 2.2) * 170;
+    const x = rnd() < 0.5 ? d : 512 - d;
+    g.fillStyle = 'rgba(244,247,251,' + (0.07 + rnd() * 0.22).toFixed(3) + ')';
+    g.beginPath(); g.arc(x, rnd() * 512, 0.6 + rnd() * 1.9, 0, TAU); g.fill();
+  }
+  g.fillStyle = '#F2F2F2';                                        // solid edge lines + dashed centre line
+  g.fillRect(0.035 * 512 - 5, 0, 10, 512);
+  g.fillRect(0.965 * 512 - 5, 0, 10, 512);
+  g.fillRect(256 - 5, 0, 10, 256);
+  for (let i = 0; i < 900; i++) {                                 // light wear on the paint
+    g.fillStyle = 'rgba(58,63,74,0.35)';
+    g.fillRect(256 - 5 + rnd() * 10, rnd() * 256, 1 + rnd() * 2, 1 + rnd() * 2);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  return tex;
+}
+
+const MAT = {};
+const GEO = {};
+function initShared() {
+  MAT.snow = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0 });
+  MAT.snowPlain = new THREE.MeshStandardMaterial({ color: 0xF4F7FB, roughness: 0.9, metalness: 0 });
+  MAT.road = new THREE.MeshStandardMaterial({ map: makeRoadTexture(), roughness: 0.78, metalness: 0 });
+  MAT.tree = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.92 });
+  MAT.rock = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.95 });
+  MAT.prop = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 });
+  MAT.wood = new THREE.MeshStandardMaterial({ color: 0x6B4A32, roughness: 0.9 });
+  MAT.pole = new THREE.MeshStandardMaterial({ color: 0x4A3324, roughness: 0.9 });
+  MAT.bulb = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  MAT.wire = new THREE.LineBasicMaterial({ color: 0x1A1A1A });
+  MAT.ice = new THREE.MeshStandardMaterial({ color: 0xA8D8F8, roughness: 0.06, metalness: 0.2, transparent: true, opacity: 0.86,
+    emissive: 0x2F6FA8, emissiveIntensity: 0.35, depthWrite: false });
+  const glowByInstance = (mat) => {
+    mat.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>',
+        '#include <emissivemap_fragment>\n#if defined( USE_COLOR ) || defined( USE_INSTANCING_COLOR )\n\ttotalEmissiveRadiance *= vColor.rgb;\n#endif');
+    };
+    return mat;
+  };
+  MAT.giftBox = glowByInstance(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.45, metalness: 0.05, emissive: 0xffffff, emissiveIntensity: 0.8 }));
+  MAT.giftRibbon = glowByInstance(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.05, emissive: 0xffffff, emissiveIntensity: 0.45 }));
+
+  GEO.treeA = buildTreeGeometry(3, 1.0);
+  GEO.treeB = buildTreeGeometry(4, 0.74);
+  GEO.rock = buildRockGeometry(1, 0);
+  GEO.rockBig = buildRockGeometry(1, 1);
+  GEO.snowman = buildSnowmanGeometry();
+  GEO.sled = buildSledGeometry();
+  GEO.post = new THREE.BoxGeometry(0.16, CONFIG.road.fence.postHeight, 0.16);
+  GEO.rail = new THREE.BoxGeometry(0.05, 0.1, 1);
+  GEO.pole = new THREE.CylinderGeometry(0.055, 0.08, 1, 6).translate(0, 0.5, 0);
+  GEO.bulb = new THREE.SphereGeometry(0.11, 8, 6);
+  GEO.giftBox = new THREE.BoxGeometry(0.52, 0.52, 0.52);
+  GEO.giftRibbon = buildRibbonGeometry();
+}
+
+/* =====================================================================
+   TERRAIN - one big tilted snow field that follows the camera
+   ===================================================================== */
+const SLOPE_TAN = Math.tan(CONFIG.world.slopeDeg * DEG);
+const planeY = (x, z) => SLOPE_TAN * z;       // the mountainside: downhill towards -Z
+
+class Terrain {
+  constructor() {
+    const N = this.N = CONFIG.world.terrainCells, cell = this.cell = CONFIG.world.terrainCell;
+    const n = (N + 1) * (N + 1);
+    this.pos = new Float32Array(n * 3);
+    this.nor = new Float32Array(n * 3);
+    const idx = [];
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+      const a = r * (N + 1) + c, b = a + 1, d = a + N + 1, e = d + 1;
+      idx.push(a, d, b, b, d, e);
+    }
+    const geo = this.geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3));
+    geo.setAttribute('normal', new THREE.BufferAttribute(this.nor, 3));
+    geo.setIndex(idx);
+    this.mesh = new THREE.Mesh(geo, MAT.snowPlain);
+    this.mesh.receiveShadow = true;
+    this.mesh.frustumCulled = false;
+    this.ox = NaN; this.oz = NaN;
+  }
+  heightAt(x, z, road) {
+    const W = CONFIG.world;
+    const amp = smoothstep(W.hillStart, W.hillEnd, road.distanceTo(x, z)) * W.hillHeight;
+    return planeY(x, z) + amp * (fbm2(x * 0.006, z * 0.006, 3) * 2 - 1);
+  }
+  /** Re-centre on (cx, cz); heights are world-anchored so the snow never swims. */
+  update(cx, cz, road) {
+    const N = this.N, cell = this.cell, n1 = N + 1;
+    const ox = Math.round(cx / cell) * cell, oz = Math.round(cz / cell) * cell;
+    if (ox === this.ox && oz === this.oz) return;
+    this.ox = ox; this.oz = oz;
+    const half = (N * cell) / 2;
+    for (let r = 0; r <= N; r++) for (let c = 0; c <= N; c++) {
+      const x = ox - half + c * cell, z = oz - half + r * cell, i = (r * n1 + c) * 3;
+      this.pos[i] = x; this.pos[i + 1] = this.heightAt(x, z, road); this.pos[i + 2] = z;
+    }
+    const P = this.pos, h = (r, c) => P[(clamp(r, 0, N) * n1 + clamp(c, 0, N)) * 3 + 1];
+    for (let r = 0; r <= N; r++) for (let c = 0; c <= N; c++) {
+      const nx = h(r, c - 1) - h(r, c + 1), nz = h(r - 1, c) - h(r + 1, c), ny = 2 * cell;
+      const l = Math.hypot(nx, ny, nz), i = (r * n1 + c) * 3;
+      this.nor[i] = nx / l; this.nor[i + 1] = ny / l; this.nor[i + 2] = nz / l;
+    }
+    this.geo.attributes.position.needsUpdate = true;
+    this.geo.attributes.normal.needsUpdate = true;
+  }
+}
+
+/* =====================================================================
+   ROAD - endless Catmull-Rom spline, generated and recycled in chunks
+   ===================================================================== */
+const ROAD_LIFT = CONFIG.world.roadLift;
+const U_STRIP = [5.0, 5.45, 6.1, 6.7, 7.6, 8.8, 10.5, 12.5, 16.0];   // lateral stations of the snow strip
+const F_STRIP = [0.0, 0.6, 1.0, 0.92, 0.6, 0.3, 0.14, 0.06, 0.0];      // bank height factor at each station
+function bankProfile(au) {
+  if (au <= U_STRIP[0] || au >= U_STRIP[U_STRIP.length - 1]) return 0;
+  for (let i = 1; i < U_STRIP.length; i++) {
+    if (au <= U_STRIP[i]) return lerp(F_STRIP[i - 1], F_STRIP[i], (au - U_STRIP[i - 1]) / (U_STRIP[i] - U_STRIP[i - 1]));
+  }
+  return 0;
+}
+function bankHeightAt(s, side) {
+  const b = CONFIG.road.bank;
+  return b.heightMin + (b.heightMax - b.heightMin) * vnoise2(s * 0.11 + side * 57.3, side * 13.1 + 4.2);
+}
+/** Height of the snow strip (banks + shoulder) at lateral offset u from the centreline. */
+function stripY(sm, u) {
+  const au = Math.abs(u), f = bankProfile(au);
+  const hb = u < 0 ? sm.bankL : sm.bankR;
+  const x = sm.x + sm.rx * u, z = sm.z + sm.rz * u;
+  const near = sm.y + hb * f + (f > 0.05 ? Math.sin(sm.s * 0.9 + u * 1.7) * CONFIG.road.bank.wobble : 0);
+  return lerp(near, planeY(x, z) - 0.45, smoothstep(8.8, 16, au));   // outer edge dives under the terrain plane
+}
+const SNOW_WHITE = new THREE.Color(0xF4F7FB), SNOW_BLUE = new THREE.Color(0xCBD6E8);
+const makeFrame = () => ({ p: new THREE.Vector3(), t: new THREE.Vector3(), r: new THREE.Vector3(), u: new THREE.Vector3(), k: 0, slope: 0, fence: 0, i: 0, s: 0 });
+
+/* ---------- soft round point sprites (snow puffs, sparkles, gift halos) ---------- */
+const POINT_MATS = [];
+function makePointMaterial(additive) {
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { uScale: { value: 600 }, uFogNear: { value: CONFIG.fog.near }, uFogFar: { value: CONFIG.fog.far } },
+    vertexShader: /* glsl */`
+      attribute vec3 aColor; attribute vec2 aData;
+      uniform float uScale, uFogNear, uFogFar;
+      varying vec3 vColor; varying float vAlpha;
+      void main() {
+        vColor = aColor;
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        gl_Position = projectionMatrix * mv;
+        float dist = max(-mv.z, 0.1);
+        gl_PointSize = min(aData.x * uScale / dist, 480.0);
+        vAlpha = aData.y * (1.0 - smoothstep(uFogNear, uFogFar, dist));
+      }`,
+    fragmentShader: /* glsl */`
+      varying vec3 vColor; varying float vAlpha;
+      void main() {
+        float d = length(gl_PointCoord - 0.5) * 2.0;
+        float a = smoothstep(1.0, 0.0, d);
+        gl_FragColor = vec4(vColor, a * a * vAlpha);
+      }`,
+    transparent: true, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
+  });
+  POINT_MATS.push(mat);
+  return mat;
+}
+const _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _one = new THREE.Vector3(1, 1, 1), _Y = new THREE.Vector3(0, 1, 0);
+
+class Chunk {
+  constructor(index, s0, s1) {
+    this.index = index; this.s0 = s0; this.s1 = s1;
+    this.group = new THREE.Group();
+    this.obstacles = []; this.gifts = []; this.ice = [];
+    this.geos = [];
+    this.giftBox = null; this.giftRibbon = null; this.giftHalo = null;
+  }
+  track(geo) { this.geos.push(geo); return geo; }
+  animateGifts(time) {
+    if (!this.giftBox) return;
+    for (let i = 0; i < this.gifts.length; i++) {
+      const g = this.gifts[i];
+      if (g.taken) continue;
+      _q.setFromAxisAngle(_Y, time * 1.6 + g.phase);
+      _p.set(g.wx, g.wy + Math.sin(time * 2.2 + g.phase) * 0.12, g.wz);
+      _m4.compose(_p, _q, _one);
+      this.giftBox.setMatrixAt(i, _m4);
+      this.giftRibbon.setMatrixAt(i, _m4);
+    }
+    this.giftBox.instanceMatrix.needsUpdate = true;
+    this.giftRibbon.instanceMatrix.needsUpdate = true;
+  }
+  takeGift(i) {
+    const g = this.gifts[i];
+    g.taken = true;
+    _m4.makeScale(0, 0, 0);
+    this.giftBox.setMatrixAt(i, _m4);
+    this.giftRibbon.setMatrixAt(i, _m4);
+    this.giftBox.instanceMatrix.needsUpdate = true;
+    this.giftRibbon.instanceMatrix.needsUpdate = true;
+    const d = this.giftHalo.geometry.attributes.aData;
+    d.setY(i, 0);
+    d.needsUpdate = true;
+  }
+  dispose() {
+    this.group.removeFromParent();
+    for (const g of this.geos) g.dispose();
+    this.group.traverse((o) => { if (o.isInstancedMesh) o.dispose(); });
+  }
+}
+
+const _dummy = new THREE.Object3D(), _col = new THREE.Color();
+const _ra = new THREE.Vector3(), _rb = new THREE.Vector3(), _rx = new THREE.Vector3(), _ry = new THREE.Vector3(), _rz = new THREE.Vector3();
+const _up = new THREE.Vector3(0, 1, 0), _sc = new THREE.Vector3();
+function railMatrix(a, b, hgt) {
+  _ra.set(a.x, a.y + hgt, a.z); _rb.set(b.x, b.y + hgt, b.z);
+  _rz.subVectors(_rb, _ra);
+  const len = _rz.length();
+  _rz.divideScalar(len);
+  _rx.crossVectors(_up, _rz).normalize();
+  _ry.crossVectors(_rz, _rx);
+  _m4.makeBasis(_rx, _ry, _rz).scale(_sc.set(1, 1, len));
+  _m4.setPosition((_ra.x + _rb.x) / 2, (_ra.y + _rb.y) / 2, (_ra.z + _rb.z) / 2);
+}
+
+class Road {
+  constructor(seed) {
+    this.group = new THREE.Group();
+    this.chunks = new Map();
+    this.reset(seed);
+  }
+
+  reset(seed) {
+    for (const c of this.chunks.values()) c.dispose();
+    this.chunks.clear();
+    this.seed = seed >>> 0;
+    const rng = this.rng = mulberry32(this.seed);
+    this.ph = [rng() * TAU, rng() * TAU];
+    this.rph = [rng() * TAU, rng() * TAU];
+    this.theta = 0; this.px = 0; this.pz = 0; this.genS = 0;
+    this.ctrl = [{ x: 0, z: 0 }]; this.ctrlBase = 0;
+    this.raw = []; this.rawBase = 0;
+    this.samples = []; this.sampleBase = 0;
+    const sb = CONFIG.road.sharpBend, bb = CONFIG.road.bigBump;
+    this.bends = [];
+    this.bendDir = rng() < 0.5 ? -1 : 1;
+    this.nextBendS = lerp(sb.firstMin, sb.firstMax, rng());
+    this.bumps = [];
+    this.nextBumpS = lerp(bb.firstMin, bb.firstMax, rng());
+    this.gen = { obstacleS: CONFIG.gameplay.obstacleStart, giftS: 70, giftSeqs: [], iceS: 250 + rng() * 120 };
+    this.chunkSeed = (rng() * 0xffffffff) >>> 0;
+    this._ensureSamples(6);
+  }
+
+  /* ---------- centreline shape ---------- */
+  curvatureAt(s, theta = 0) {
+    const rc = CONFIG.road;
+    let k = 0;
+    for (let i = 0; i < rc.sCurves.length; i++) k += rc.sCurves[i].amp * Math.sin((s / rc.sCurves[i].wavelength) * TAU + this.ph[i % this.ph.length]);
+    k -= theta * rc.headingRestore;
+    for (const b of this.bends) {
+      const t = (s - b.s0) / b.len;
+      if (t > 0 && t < 1) { const sn = Math.sin(PI * t); k += b.dir * sn * sn / b.R; }   // sharp bend, smooth entry and exit
+    }
+    return k;
+  }
+  rollingAt(s) {
+    const r = CONFIG.road.rolling;
+    let h = 0;
+    for (let i = 0; i < r.length; i++) h += r[i].amp * (1 + Math.sin((s / r[i].wavelength) * TAU + this.rph[i % this.rph.length]));
+    return h;                                    // always >= 0 so the road never dips under the terrain plane
+  }
+  /** Height offset of the road surface: small rolling bumps + the occasional big kicker. */
+  bumpAt(s) {
+    let h = this.rollingAt(s);
+    const bb = CONFIG.road.bigBump;
+    for (const b of this.bumps) {
+      const t = (s - b.s0) / b.len;
+      if (t > 0 && t < 1) h += b.h * (t < bb.crest ? smoothstep(0, bb.crest, t) : 1 - smoothstep(bb.crest, 1, t));
+    }
+    return h;
+  }
+  _ensureBends(s) {
+    const sb = CONFIG.road.sharpBend;
+    while (this.nextBendS < s) {
+      const len = lerp(sb.lengthMin, sb.lengthMax, this.rng());
+      this.bends.push({ s0: this.nextBendS, len, R: lerp(sb.radiusMin, sb.radiusMax, this.rng()), dir: this.bendDir });
+      this.bendDir = -this.bendDir;
+      this.nextBendS += len + lerp(sb.everyMin, sb.everyMax, this.rng());
+    }
+  }
+  _ensureBumps(s) {
+    const bb = CONFIG.road.bigBump;
+    while (this.nextBumpS < s) {
+      let s0 = this.nextBumpS;
+      // A kicker inside a sharp bend means taking off sideways, and one right before it means landing in the fence:
+      // slide the kicker along until both the take-off and the landing zone are clear of every bend.
+      for (let guard = 0; guard < 8; guard++) {
+        const q = this.bends.find((b) => s0 > b.s0 - bb.clearBefore && s0 < b.s0 + b.len + bb.clearAfter);
+        if (!q) break;
+        s0 = q.s0 + q.len + bb.clearAfter;
+      }
+      this.bumps.push({ s0, len: bb.length, h: bb.height });
+      this.nextBumpS = s0 + lerp(bb.everyMin, bb.everyMax, this.rng());
+    }
+  }
+  /** Integrate the heading to produce the next control point (12 units further down the road). */
+  _extendControl() {
+    const steps = 8, ds = CONFIG.world.controlSpacing / steps;
+    for (let k = 0; k < steps; k++) {
+      this.theta += this.curvatureAt(this.genS + ds * 0.5, this.theta) * ds;
+      this.px += Math.sin(this.theta) * ds;
+      this.pz -= Math.cos(this.theta) * ds;
+      this.genS += ds;
+    }
+    this.ctrl.push({ x: this.px, z: this.pz });
+  }
+  _raw(gi) { return this.raw[gi - this.rawBase]; }
+  /** Append raw Catmull-Rom samples until global index n exists. */
+  _genRaw(n) {
+    while (this.rawBase + this.raw.length < n) {
+      const gi = this.rawBase + this.raw.length, j = Math.floor(gi / 6), f = (gi % 6) / 6;
+      while (this.ctrl.length - this.ctrlBase < j + 3) this._extendControl();
+      const c = this.ctrl, o = j - this.ctrlBase;
+      const p1 = c[o], p2 = c[o + 1], p3 = c[o + 2];
+      const p0 = o > 0 ? c[o - 1] : { x: 2 * p1.x - p2.x, z: 2 * p1.z - p2.z };
+      const f2 = f * f, f3 = f2 * f;
+      const cr = (a, b, cc, d) => 0.5 * (2 * b + (-a + cc) * f + (2 * a - 5 * b + 4 * cc - d) * f2 + (-a + 3 * b - 3 * cc + d) * f3);
+      this.raw.push({ x: cr(p0.x, p1.x, p2.x, p3.x), z: cr(p0.z, p1.z, p2.z, p3.z) });
+    }
+  }
+  _ensureSamples(n) {
+    while (this.sampleBase + this.samples.length <= n) this._finalizeSample(this.sampleBase + this.samples.length);
+  }
+  _finalizeSample(gi) {
+    this._genRaw(gi + 2);
+    const b = this._raw(gi), c = this._raw(gi + 1), a = gi > 0 ? this._raw(gi - 1) : b;
+    const prev = this.samples.length ? this.samples[this.samples.length - 1] : null;
+    const s = prev ? prev.s + Math.hypot(b.x - prev.x, b.z - prev.z) : 0;
+    const span = Math.hypot(c.x - a.x, c.z - a.z) || 1;
+    const th = Math.atan2(c.x - a.x, -(c.z - a.z));
+    this._ensureBends(s + 900);
+    this._ensureBumps(s + 400);
+    const k = this.curvatureAt(s, th);
+    const dy = SLOPE_TAN * (c.z - a.z) / span + (this.bumpAt(s + 0.5) - this.bumpAt(s - 0.5));
+    const fc = CONFIG.road.fence, ak = Math.abs(k);
+    let fence = prev ? prev.fence : 0;                    // fence runs along the outside of bends
+    if (fence === 0) { if (ak > fc.startK) fence = -Math.sign(k); }
+    else if (ak < fc.stopK) fence = 0;
+    this.samples.push({
+      i: gi, x: b.x, y: planeY(b.x, b.z) + this.bumpAt(s) + ROAD_LIFT, z: b.z, th, k, s,
+      rx: Math.cos(th), rz: Math.sin(th), dy, bankL: bankHeightAt(s, 0), bankR: bankHeightAt(s, 1), fence,
+    });
+  }
+
+  /** Road frame at arc length s: centre position, forward/right/up axes, curvature (right turn > 0), slope, fence side. */
+  frameAt(s, out) {
+    const sm = this.samples, n = sm.length;
+    let i = clamp(Math.floor((s - sm[0].s) / 2), 0, n - 2);
+    while (i > 0 && sm[i].s > s) i--;
+    while (i < n - 2 && sm[i + 1].s <= s) i++;
+    const a = sm[i], b = sm[i + 1];
+    const t = clamp((s - a.s) / Math.max(1e-6, b.s - a.s), 0, 1);
+    out.p.set(lerp(a.x, b.x, t), lerp(a.y, b.y, t), lerp(a.z, b.z, t));
+    let dth = b.th - a.th;
+    if (dth > PI) dth -= TAU; else if (dth < -PI) dth += TAU;
+    const th = a.th + dth * t, slope = lerp(a.dy, b.dy, t), inv = 1 / Math.sqrt(1 + slope * slope);
+    out.t.set(Math.sin(th) * inv, slope * inv, -Math.cos(th) * inv);
+    out.r.set(Math.cos(th), 0, Math.sin(th));
+    out.u.crossVectors(out.r, out.t).normalize();
+    out.k = lerp(a.k, b.k, t);
+    out.slope = slope;
+    out.fence = t < 0.5 ? a.fence : b.fence;
+    out.i = a.i;
+    out.s = s;
+    return out;
+  }
+  distanceTo(x, z) {
+    let best = 1e12;
+    const sm = this.samples;
+    for (let i = 0; i < sm.length; i += 2) {
+      const dx = sm[i].x - x, dz = sm[i].z - z, d = dx * dx + dz * dz;
+      if (d < best) best = d;
+    }
+    return Math.sqrt(best);
+  }
+  chunkIndexAt(s) {
+    const sm = this.samples;
+    let i = clamp(Math.floor((s - sm[0].s) / 2), 0, sm.length - 1);
+    while (i < sm.length - 1 && sm[i + 1].s <= s) i++;
+    while (i > 0 && sm[i].s > s) i--;
+    return Math.floor(sm[i].i / CONFIG.world.samplesPerChunk);
+  }
+  /** Build chunks ahead of s and recycle the ones left behind. */
+  update(s) {
+    const W = CONFIG.world, cur = this.chunkIndexAt(s);
+    for (const [idx, c] of this.chunks) if (idx < cur - W.chunksBehind) { c.dispose(); this.chunks.delete(idx); }
+    for (let i = Math.max(0, cur - W.chunksBehind); i <= cur + W.chunksAhead; i++) if (!this.chunks.has(i)) this.buildChunk(i);
+    let first = Infinity;
+    for (const idx of this.chunks.keys()) first = Math.min(first, idx);
+    const keepFrom = Math.max(0, first * W.samplesPerChunk - 40);
+    if (keepFrom > this.sampleBase + 80) { this.samples.splice(0, keepFrom - this.sampleBase); this.sampleBase = keepFrom; }
+    const rawKeep = Math.max(0, this.sampleBase - 2);
+    if (rawKeep > this.rawBase + 120) { this.raw.splice(0, rawKeep - this.rawBase); this.rawBase = rawKeep; }
+    const ctrlKeep = Math.max(0, Math.floor(this.rawBase / 6) - 3);
+    if (ctrlKeep > this.ctrlBase + 40) { this.ctrl.splice(0, ctrlKeep - this.ctrlBase); this.ctrlBase = ctrlKeep; }
+    this.bends = this.bends.filter((b) => b.s0 + b.len > s - 400);
+    this.bumps = this.bumps.filter((b) => b.s0 + b.len > s - 400);
+  }
+
+  buildChunk(index) {
+    const W = CONFIG.world, S = W.samplesPerChunk, i0 = index * S;
+    this._ensureSamples(i0 + S + 24);
+    const rows = [];
+    for (let i = i0 - 1; i <= i0 + S + 1; i++) rows.push(this.samples[Math.max(0, i) - this.sampleBase]);
+    const rng = mulberry32((this.chunkSeed ^ Math.imul(index + 1, 2654435761)) >>> 0);
+    const chunk = new Chunk(index, rows[1].s, rows[S].s);
+    this._genContent(chunk, rng);
+    this._buildRoad(chunk, rows);
+    this._buildStrip(chunk, rows, -1);
+    this._buildStrip(chunk, rows, 1);
+    this._buildFence(chunk, rows);
+    this._buildLights(chunk, rows);
+    this._buildForest(chunk, rows, rng);
+    this._buildObstacles(chunk);
+    this._buildGifts(chunk);
+    this._buildIce(chunk);
+    this.group.add(chunk.group);
+    this.chunks.set(index, chunk);
+    return chunk;
+  }
+
+  /* ---------- gameplay content: obstacles, ice, gifts ---------- */
+  _genContent(chunk, rng) {
+    const G = CONFIG.gameplay, g = this.gen, S0 = chunk.s0, S1 = chunk.s1;
+    while (g.obstacleS < S1) {
+      const s = g.obstacleS, diff = clamp(s / G.difficultyDist, 0, 1);
+      if (this.inClearZone(s)) { g.obstacleS += 12; continue; }       // keep sharp bends and jump landings fair
+      const lanes = [-3.6, -1.2, 1.2, 3.6];
+      const count = rng() < lerp(0.2, 0.65, diff) ? 2 : 1;       // at most 2 of 4 lanes: the road is never blocked
+      const first = Math.floor(rng() * 4), picks = [first];
+      if (count === 2) picks.push((first + 1 + Math.floor(rng() * 3)) % 4);
+      for (const li of picks) {
+        const t = rng(), type = t < 0.45 ? 'snowman' : t < 0.75 ? 'rock' : 'sled';
+        chunk.obstacles.push({ s: s + rng() * 2.5, x: lanes[li] + (rng() - 0.5) * 0.5, type, rot: rng() * TAU, scale: 0.95 + rng() * 0.2, r: 0.6, h: 1 });
+      }
+      g.obstacleS += lerp(G.obstacleGapStart, G.obstacleGapEnd, diff) + rng() * G.obstacleGapRand;
+    }
+    while (g.iceS < S1) {
+      const len = 9 + rng() * 8;
+      if (g.iceS + len > S0) chunk.ice.push({ s0: g.iceS, s1: g.iceS + len, x: (rng() * 2 - 1) * 2.4, hw: 1.6 + rng() * 0.7, seed: Math.floor(rng() * 1000) });
+      g.iceS += lerp(G.iceEvery[0], G.iceEvery[1], rng());
+    }
+    while (g.giftS < S1 + 60) {                                  // gift lines, arcs, diagonals and S-curves
+      const n = 6 + Math.floor(rng() * 4);
+      g.giftSeqs.push({ s0: g.giftS, n, sp: 5.5, pat: Math.floor(rng() * 4), color: Math.floor(rng() * 4),
+        x0: (rng() * 2 - 1) * 3, A: 1.4 + rng() * 2.2, phase: rng() * TAU });
+      g.giftS += n * 5.5 + 30 + rng() * 45;
+    }
+    for (const q of g.giftSeqs) {
+      for (let i = 0; i < q.n; i++) {
+        const s = q.s0 + i * q.sp;
+        if (s < S0 || s >= S1) continue;
+        const t = i / (q.n - 1);
+        let x = q.pat === 0 ? q.x0 : q.pat === 1 ? q.x0 + q.A * Math.sin(t * PI) : q.pat === 2 ? lerp(-q.A * 1.6, q.A * 1.6, t) : q.x0 + q.A * Math.sin(t * TAU);
+        x = clamp(x, -4.2, 4.2);
+        let blocked = false;
+        for (const o of chunk.obstacles) if (Math.abs(o.s - s) < 2.6 && Math.abs(o.x - x) < 2.2) { blocked = true; break; }
+        if (!blocked) chunk.gifts.push({ s, x, color: q.color, taken: false, phase: q.phase + i * 0.5, wx: 0, wy: 0, wz: 0 });
+      }
+    }
+    g.giftSeqs = g.giftSeqs.filter((q) => q.s0 + q.n * q.sp > S0);
+  }
+
+  /** True inside a sharp bend or around a big bump: no obstacles there. */
+  inClearZone(s) {
+    for (const b of this.bends) if (s > b.s0 - 18 && s < b.s0 + b.len + 18) return true;
+    for (const b of this.bumps) if (s > b.s0 - 12 && s < b.s0 + b.len + 34) return true;
+    return false;
+  }
+
+  /* ---------- meshes ---------- */
+  _buildRoad(chunk, rows) {
+    const S = CONFIG.world.samplesPerChunk, cols = [-5, -1.67, 1.67, 5];
+    const geo = buildGrid(S + 3, 4, (r, c, v) => {
+      const sm = rows[r], u = cols[c];
+      v.x = sm.x + sm.rx * u; v.y = sm.y; v.z = sm.z + sm.rz * u;
+      v.u = (u + 5) / 10; v.v = sm.s / 6; v.r = v.g = v.b = 1;
+    }, 1, S + 1);
+    const m = new THREE.Mesh(chunk.track(geo), MAT.road);
+    m.receiveShadow = true;
+    chunk.group.add(m);
+  }
+  _buildStrip(chunk, rows, side) {
+    const S = CONFIG.world.samplesPerChunk;
+    const us = side < 0 ? U_STRIP.map((u) => -u).reverse() : U_STRIP;
+    const geo = buildGrid(S + 3, us.length, (r, c, v) => {
+      const sm = rows[r], u = us[c];
+      v.x = sm.x + sm.rx * u; v.z = sm.z + sm.rz * u; v.y = stripY(sm, u);
+      v.u = 0; v.v = 0;
+      const t = smoothstep(0.02, 0.6, bankProfile(Math.abs(u)));
+      v.r = lerp(SNOW_BLUE.r, SNOW_WHITE.r, t); v.g = lerp(SNOW_BLUE.g, SNOW_WHITE.g, t); v.b = lerp(SNOW_BLUE.b, SNOW_WHITE.b, t);
+    }, 1, S + 1);
+    const m = new THREE.Mesh(chunk.track(geo), MAT.snow);
+    m.receiveShadow = true;
+    chunk.group.add(m);
+  }
+  _buildFence(chunk, rows) {
+    const fc = CONFIG.road.fence, S = CONFIG.world.samplesPerChunk, posts = [];
+    for (let r = 1; r <= S + 1; r++) {
+      const sm = rows[r];
+      if (sm.fence === 0 || sm.i % 2 !== 0) continue;
+      const u = fc.offset * sm.fence;
+      posts.push({ x: sm.x + sm.rx * u, y: stripY(sm, u), z: sm.z + sm.rz * u, r, side: sm.fence });
+    }
+    if (!posts.length) return;
+    const pm = new THREE.InstancedMesh(GEO.post, MAT.wood, posts.length), rails = [];
+    posts.forEach((p, i) => {
+      _m4.makeTranslation(p.x, p.y + fc.postHeight * 0.5 - 0.1, p.z);
+      pm.setMatrixAt(i, _m4);
+      const q = posts[i + 1];
+      if (q && q.side === p.side && q.r - p.r <= 2) for (const hgt of [0.45, 0.85]) rails.push([p, q, hgt]);
+    });
+    pm.castShadow = true;
+    chunk.group.add(pm);
+    if (rails.length) {
+      const rm = new THREE.InstancedMesh(GEO.rail, MAT.wood, rails.length);
+      rails.forEach(([a, b, hgt], i) => { railMatrix(a, b, hgt); rm.setMatrixAt(i, _m4); });
+      rm.castShadow = true;
+      chunk.group.add(rm);
+    }
+  }
+  _buildLights(chunk, rows) {
+    const L = CONFIG.road.lights, f = makeFrame();
+    const n0 = Math.ceil(chunk.s0 / L.spacing), n1 = Math.ceil(chunk.s1 / L.spacing) - 1;
+    if (n1 < n0) return;
+    const poles = [], bulbs = [], wire = [];
+    const base = (n) => {
+      this.frameAt(n * L.spacing, f);
+      const sm = this.samples[f.i - this.sampleBase];
+      return { x: f.p.x + f.r.x * L.poleOffset, y: stripY(sm, L.poleOffset) - 0.3, z: f.p.z + f.r.z * L.poleOffset };
+    };
+    for (let n = n0; n <= n1; n++) {
+      const a = base(n), b = base(n + 1);
+      poles.push(a);
+      const ay = a.y + L.poleHeight, by = b.y + L.poleHeight, segs = 14;
+      const sag = (t) => L.sag * 4 * t * (1 - t);
+      let px = a.x, py = ay, pz = a.z;
+      for (let k = 1; k <= segs; k++) {
+        const t = k / segs, x = lerp(a.x, b.x, t), y = lerp(ay, by, t) - sag(t), z = lerp(a.z, b.z, t);
+        wire.push(px, py, pz, x, y, z);
+        px = x; py = y; pz = z;
+      }
+      for (let j = 1; j <= L.bulbsPerSpan; j++) {
+        const t = j / (L.bulbsPerSpan + 1);
+        bulbs.push({ x: lerp(a.x, b.x, t), y: lerp(ay, by, t) - sag(t) - 0.1, z: lerp(a.z, b.z, t), c: (n * L.bulbsPerSpan + j) % L.colors.length });
+      }
+    }
+    const pm = new THREE.InstancedMesh(GEO.pole, MAT.pole, poles.length);
+    poles.forEach((p, i) => {
+      _dummy.position.set(p.x, p.y, p.z); _dummy.rotation.set(0, 0, 0); _dummy.scale.set(1, L.poleHeight + 0.3, 1); _dummy.updateMatrix();
+      pm.setMatrixAt(i, _dummy.matrix);
+    });
+    pm.castShadow = true;
+    chunk.group.add(pm);
+    const bm = new THREE.InstancedMesh(GEO.bulb, MAT.bulb, bulbs.length);
+    bulbs.forEach((b, i) => {
+      _m4.makeTranslation(b.x, b.y, b.z);
+      bm.setMatrixAt(i, _m4);
+      bm.setColorAt(i, _col.setHex(L.colors[b.c]).multiplyScalar(L.boost));   // HDR colours so the bulbs bloom
+    });
+    chunk.group.add(bm);
+    const wg = new THREE.BufferGeometry();
+    wg.setAttribute('position', new THREE.Float32BufferAttribute(wire, 3));
+    chunk.group.add(new THREE.LineSegments(chunk.track(wg), MAT.wire));
+  }
+  _buildForest(chunk, rows, rng) {
+    const E = CONFIG.env, S = CONFIG.world.samplesPerChunk, mats = [[], []], rocks = [];
+    const place = (count, minU, maxU, pow) => {
+      for (const side of [-1, 1]) for (let i = 0; i < count; i++) {
+        const sm = rows[1 + Math.floor(rng() * S)];
+        const u = side * (minU + (maxU - minU) * Math.pow(rng(), pow));
+        const x = sm.x + sm.rx * u, z = sm.z + sm.rz * u;
+        const y = Math.abs(u) < 16 ? stripY(sm, u) : planeY(x, z);
+        const sc = lerp(E.treeScaleMin, E.treeScaleMax, rng());
+        _dummy.position.set(x, y - 0.12, z);
+        _dummy.rotation.set((rng() - 0.5) * 0.08, rng() * TAU, (rng() - 0.5) * 0.08);
+        _dummy.scale.set(sc, sc * (0.9 + rng() * 0.3), sc);
+        _dummy.updateMatrix();
+        mats[rng() < 0.68 ? 0 : 1].push(_dummy.matrix.clone());
+      }
+    };
+    place(E.treesPerSide, E.treeMinOffset, E.treeMaxOffset, 1.25);
+    place(E.treesFarPerSide, E.treeMaxOffset, E.treeFarOffset, 1.0);
+    mats.forEach((list, v) => {
+      if (!list.length) return;
+      const im = new THREE.InstancedMesh(v === 0 ? GEO.treeA : GEO.treeB, MAT.tree, list.length);
+      for (let i = 0; i < list.length; i++) im.setMatrixAt(i, list[i]);
+      im.castShadow = true;
+      im.computeBoundingSphere();
+      chunk.group.add(im);
+    });
+    for (const side of [-1, 1]) for (let i = 0; i < E.rocksPerSide; i++) {
+      const sm = rows[1 + Math.floor(rng() * S)];
+      const u = side * (11.5 + rng() * 28), sc = 0.35 + rng() * rng() * 1.3;
+      const x = sm.x + sm.rx * u, z = sm.z + sm.rz * u;
+      _dummy.position.set(x, (Math.abs(u) < 16 ? stripY(sm, u) : planeY(x, z)) + sc * 0.12, z);
+      _dummy.rotation.set(rng() * 0.5, rng() * TAU, rng() * 0.5);
+      _dummy.scale.set(sc, sc * (0.7 + rng() * 0.5), sc);
+      _dummy.updateMatrix();
+      rocks.push(_dummy.matrix.clone());
+    }
+    const rm = new THREE.InstancedMesh(GEO.rock, MAT.rock, rocks.length);
+    for (let i = 0; i < rocks.length; i++) rm.setMatrixAt(i, rocks[i]);
+    rm.castShadow = true;
+    rm.computeBoundingSphere();
+    chunk.group.add(rm);
+  }
+  _buildObstacles(chunk) {
+    if (!chunk.obstacles.length) return;
+    const f = makeFrame(), byType = { snowman: [], rock: [], sled: [] };
+    for (const o of chunk.obstacles) byType[o.type].push(o);
+    for (const type in byType) {
+      const list = byType[type];
+      if (!list.length) continue;
+      const im = new THREE.InstancedMesh(type === 'snowman' ? GEO.snowman : type === 'rock' ? GEO.rockBig : GEO.sled, type === 'rock' ? MAT.rock : MAT.prop, list.length);
+      list.forEach((o, i) => {
+        this.frameAt(o.s, f);
+        _dummy.position.set(f.p.x + f.r.x * o.x, f.p.y + (type === 'rock' ? 0.2 : 0), f.p.z + f.r.z * o.x);
+        // snowmen face back up the road towards the rider; rocks and sleds sit at a random angle
+        _dummy.rotation.set(0, type === 'snowman' ? Math.atan2(-f.t.x, -f.t.z) + (o.rot % 1 - 0.5) : o.rot, 0);
+        _dummy.scale.setScalar(o.scale);
+        _dummy.updateMatrix();
+        im.setMatrixAt(i, _dummy.matrix);
+        o.r = (type === 'snowman' ? 0.62 : type === 'rock' ? 0.95 : 0.8) * o.scale;
+        o.h = type === 'snowman' ? 1.9 : type === 'rock' ? 1.1 : 0.5;
+      });
+      im.castShadow = true;
+      im.receiveShadow = true;
+      im.computeBoundingSphere();
+      chunk.group.add(im);
+    }
+  }
+  _buildGifts(chunk) {
+    const G = CONFIG.gameplay, n = chunk.gifts.length;
+    if (!n) return;
+    const f = makeFrame();
+    const box = new THREE.InstancedMesh(GEO.giftBox, MAT.giftBox, n), rib = new THREE.InstancedMesh(GEO.giftRibbon, MAT.giftRibbon, n);
+    const hp = new Float32Array(n * 3), hc = new Float32Array(n * 3), hd = new Float32Array(n * 2);
+    chunk.gifts.forEach((g, i) => {
+      this.frameAt(g.s, f);
+      g.wx = f.p.x + f.r.x * g.x; g.wy = f.p.y + G.giftFloat; g.wz = f.p.z + f.r.z * g.x;
+      box.setColorAt(i, _col.setHex(G.giftColors[g.color]));
+      rib.setColorAt(i, _col.setHex(G.giftRibbons[g.color]));
+      hp[i * 3] = g.wx; hp[i * 3 + 1] = g.wy; hp[i * 3 + 2] = g.wz;
+      _col.setHex(G.giftColors[g.color]);
+      hc[i * 3] = _col.r; hc[i * 3 + 1] = _col.g; hc[i * 3 + 2] = _col.b;
+      hd[i * 2] = 2.6; hd[i * 2 + 1] = 0.4;
+      _m4.makeTranslation(g.wx, g.wy, g.wz);
+      box.setMatrixAt(i, _m4); rib.setMatrixAt(i, _m4);
+    });
+    const hg = chunk.track(new THREE.BufferGeometry());
+    hg.setAttribute('position', new THREE.BufferAttribute(hp, 3));
+    hg.setAttribute('aColor', new THREE.BufferAttribute(hc, 3));
+    hg.setAttribute('aData', new THREE.BufferAttribute(hd, 2));
+    const halo = new THREE.Points(hg, MAT.halo);
+    halo.frustumCulled = false;
+    chunk.giftBox = box; chunk.giftRibbon = rib; chunk.giftHalo = halo;
+    chunk.group.add(box, rib, halo);
+  }
+  _buildIce(chunk) {
+    if (!chunk.ice.length) return;
+    const f = makeFrame(), pos = [], nor = [], idx = [], nC = 6;
+    for (const p of chunk.ice) {
+      const s0 = Math.max(p.s0, chunk.s0 - 2), s1 = Math.min(p.s1, chunk.s1 + 2);
+      if (s1 <= s0) continue;
+      const nR = Math.max(2, Math.ceil((s1 - s0) / 1.5)), base = pos.length / 3;
+      for (let r = 0; r <= nR; r++) {
+        const s = lerp(s0, s1, r / nR), t = (s - p.s0) / (p.s1 - p.s0);
+        const w = p.hw * Math.sqrt(Math.max(0, 1 - Math.pow(2 * t - 1, 2))) * (0.88 + 0.24 * vnoise2(t * 5 + p.seed, p.seed * 0.37));
+        this.frameAt(s, f);
+        for (let c = 0; c <= nC; c++) {
+          const u = p.x + w * (c / nC * 2 - 1);
+          pos.push(f.p.x + f.r.x * u, f.p.y + 0.035, f.p.z + f.r.z * u);
+          nor.push(0, 1, 0);
+        }
+      }
+      for (let r = 0; r < nR; r++) for (let c = 0; c < nC; c++) {
+        const a = base + r * (nC + 1) + c, b = a + 1, d = a + nC + 1, e = d + 1;
+        idx.push(a, b, d, b, e, d);
+      }
+    }
+    if (!pos.length) return;
+    const geo = chunk.track(new THREE.BufferGeometry());
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    geo.setIndex(idx);
+    const m = new THREE.Mesh(geo, MAT.ice);
+    m.renderOrder = 2;
+    m.receiveShadow = true;
+    chunk.group.add(m);
+  }
+}
+
+/* =====================================================================
+   SANTA - built from primitives, split into ragdoll parts
+   ===================================================================== */
+const DECK_TOP = 0.148, RIDER_YAW = 0.44, LEG_L1 = 0.46, LEG_L2 = 0.46;
+const SM = {};
+
+function initSantaMaterials(env) {
+  const std = (color, roughness, metalness = 0, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness, metalness, ...extra });
+  SM.coat = std(0xD62828, 0.78);
+  SM.pants = std(0xC1121F, 0.82);
+  SM.fur = std(0xFFFFFF, 1.0);
+  SM.black = std(0x111111, 0.22, 0, { envMap: env, envMapIntensity: 0.28 });                       // glossy boots, gloves, belt
+  SM.gold = std(0xF4C430, 0.3, 0.85, { envMap: env, envMapIntensity: 1.2, emissive: 0xF4C430, emissiveIntensity: 0.18 });
+  SM.skin = std(0xF2C6A0, 0.6);
+  SM.nose = std(0xE8957A, 0.5);
+  SM.cheek = std(0xF08A8A, 0.7, 0, { transparent: true, opacity: 0.75 });
+  SM.eye = std(0x0A0A0A, 0.2);
+  SM.sack = std(0x8B5A2B, 0.95);
+  SM.rope = std(0xD9B382, 0.9);
+  SM.deck = std(0x2A2A2A, 0.6);
+  SM.stripe = std(0xD62828, 0.5);
+  SM.wheel = std(0xF5F5F5, 0.4, 0, { envMap: env, envMapIntensity: 0.6 });
+  SM.truck = std(0x9CA3AF, 0.35, 0.8, { envMap: env, envMapIntensity: 1.0 });
+}
+
+const _e = new THREE.Euler(), _qt = new THREE.Quaternion(), _vt = new THREE.Vector3(), _st = new THREE.Vector3();
+function xf(geo, px = 0, py = 0, pz = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) {
+  _qt.setFromEuler(_e.set(rx, ry, rz));
+  geo.applyMatrix4(_m4.compose(_vt.set(px, py, pz), _qt, _st.set(sx, sy, sz)));
+  return geo;
+}
+function mergeGeos(geos) {
+  let total = 0;
+  const list = geos.map((g) => { const n = g.index ? g.toNonIndexed() : g; total += n.attributes.position.count; return n; });
+  const pos = new Float32Array(total * 3), nor = new Float32Array(total * 3);
+  let o = 0;
+  for (const g of list) { pos.set(g.attributes.position.array, o * 3); nor.set(g.attributes.normal.array, o * 3); o += g.attributes.position.count; }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  out.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  return out;
+}
+/** Collects primitives per material and merges them, so each ragdoll part is only a few draw calls. */
+class PartBuilder {
+  constructor() { this.map = new Map(); }
+  add(geo, mat) { if (!this.map.has(mat)) this.map.set(mat, []); this.map.get(mat).push(geo); return this; }
+  build(parent) {
+    for (const [mat, geos] of this.map) {
+      const m = new THREE.Mesh(mergeGeos(geos), mat);
+      m.castShadow = true;
+      parent.add(m);
+    }
+    this.map.clear();
+  }
+}
+const _va = new THREE.Vector3(), _vb = new THREE.Vector3(), _vd = new THREE.Vector3();
+function limbGeo(rA, rB, a, b, segs = 12) {              // static limb between two points
+  const g = new THREE.CylinderGeometry(rB, rA, 1, segs, 1, true).translate(0, 0.5, 0);
+  _va.fromArray(a); _vb.fromArray(b); _vd.subVectors(_vb, _va);
+  const len = _vd.length();
+  _qt.setFromUnitVectors(_up, _vd.divideScalar(len));
+  g.applyMatrix4(_m4.compose(_va, _qt, _st.set(1, len, 1)));
+  return g;
+}
+const _H = new THREE.Vector3(), _A = new THREE.Vector3(), _K = new THREE.Vector3(), _bend = new THREE.Vector3(), _dir = new THREE.Vector3(), _perp = new THREE.Vector3();
+function solveKnee(H, A, bend, out) {                   // two-bone IK for the crouched legs
+  _dir.subVectors(A, H);
+  const d = Math.min(_dir.length(), LEG_L1 + LEG_L2 - 1e-3);
+  _dir.normalize();
+  const a = (LEG_L1 * LEG_L1 - LEG_L2 * LEG_L2 + d * d) / (2 * d), h = Math.sqrt(Math.max(LEG_L1 * LEG_L1 - a * a, 0));
+  _perp.copy(bend).addScaledVector(_dir, -bend.dot(_dir)).normalize();
+  out.copy(H).addScaledVector(_dir, a).addScaledVector(_perp, h);
+}
+function setLimb(m, a, b) {                             // dynamic limb: unit cylinder stretched between two points
+  _vd.subVectors(b, a);
+  const len = _vd.length();
+  m.position.copy(a);
+  m.quaternion.setFromUnitVectors(_up, _vd.divideScalar(len || 1));
+  m.scale.set(1, len, 1);
+}
+function buildHatGeometry() {                           // cone that bends backwards
+  const rings = 12, segs = 14, pos = [], idx = [];
+  for (let r = 0; r <= rings; r++) {
+    const t = r / rings;
+    const cy = 0.48 * t - 0.1 * t * t * t, cz = -0.38 * t * t;
+    const dty = 0.48 - 0.3 * t * t, dtz = -0.76 * t, tl = Math.hypot(dty, dtz);
+    const ny = -dtz / tl, nz = dty / tl, rad = 0.2 * Math.pow(1 - t, 0.85);
+    for (let s = 0; s <= segs; s++) {
+      const a = (s / segs) * TAU, cx = Math.cos(a) * rad, cn = Math.sin(a) * rad;
+      pos.push(cx, cy + ny * cn, cz + nz * cn);
+    }
+  }
+  for (let r = 0; r < rings; r++) for (let s = 0; s < segs; s++) {
+    const a = r * (segs + 1) + s, b = a + 1, c = a + segs + 1, d = c + 1;
+    idx.push(a, c, b, b, c, d);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  return geo;
+}
+const COAT_PROFILE = [[0.40, -0.16], [0.425, -0.1], [0.42, 0.0], [0.405, 0.14], [0.385, 0.26], [0.36, 0.38], [0.33, 0.48], [0.26, 0.56], [0.17, 0.61], [0.1, 0.63]];
+function coatRadiusAt(y) {
+  for (let i = 1; i < COAT_PROFILE.length; i++) {
+    if (y <= COAT_PROFILE[i][1]) return lerp(COAT_PROFILE[i - 1][0], COAT_PROFILE[i][0], (y - COAT_PROFILE[i - 1][1]) / (COAT_PROFILE[i][1] - COAT_PROFILE[i - 1][1]));
+  }
+  return 0.1;
+}
+
+const _f = new THREE.Vector3(), _r = new THREE.Vector3(), _u = new THREE.Vector3(), _x = new THREE.Vector3(), _X = new THREE.Vector3(1, 0, 0);
+const _av = new THREE.Vector3(), _off = new THREE.Vector3(), _wq = new THREE.Quaternion();
+const SPRING_K = 40, SPRING_C = 6;
+
+class Santa {
+  constructor(env) {
+    initSantaMaterials(env);
+    this.root = new THREE.Group();
+    this.board = new THREE.Group();
+    this.rider = new THREE.Group();
+    this.rider.rotation.order = 'ZYX';
+    this.torso = new THREE.Group();
+    this.head = new THREE.Group();
+    this.armL = new THREE.Group(); this.armR = new THREE.Group();
+    this.legL = new THREE.Group(); this.legR = new THREE.Group();
+    this.sack = new THREE.Group();
+    this.beard = new THREE.Group();
+    this.root.add(this.board, this.rider);
+    this.rider.add(this.legL, this.legR, this.torso);
+    this.torso.add(this.armL, this.armR, this.sack, this.head);
+    this.head.add(this.beard);
+    this.pomAnchor = new THREE.Vector3(0, 0.43, -0.42);     // hat tip, in head space
+    this._buildBoard();
+    this._buildBody();
+    this._buildHead();
+    this._buildArms();
+    this._buildLegs();
+    this._buildSack();
+    this.parts = [
+      { obj: this.head, r: 0.3 }, { obj: this.torso, r: 0.42 }, { obj: this.armL, r: 0.28 }, { obj: this.armR, r: 0.28 },
+      { obj: this.legL, r: 0.36 }, { obj: this.legR, r: 0.36 }, { obj: this.sack, r: 0.34 }, { obj: this.board, r: 0.13 },
+    ];
+    for (const p of this.parts) p.home = { parent: p.obj.parent, pos: p.obj.position.clone(), quat: p.obj.quaternion.clone(), scale: p.obj.scale.clone() };
+    this.pom = { p: new THREE.Vector3(), v: new THREE.Vector3(), prev: new THREE.Vector3(), init: false };
+    this.sackSpr = { p: new THREE.Vector3(), v: new THREE.Vector3(), prev: new THREE.Vector3(), init: false };
+    this.sackHome = this.sack.position.clone();
+    this.compress = 0;                                       // landing squash, decays
+    this.animate(0.016, { lean: 0, speedFrac: 0, air: false, vx: 0, time: 0 });
+  }
+
+  _buildBoard() {
+    const L = 1.5, r = 0.17, h = L / 2 - r, shape = new THREE.Shape();
+    shape.absarc(0, h, r, 0, PI, false);
+    shape.absarc(0, -h, r, PI, TAU, false);
+    shape.closePath();
+    const deck = new THREE.ExtrudeGeometry(shape, { depth: 0.035, bevelEnabled: true, bevelThickness: 0.008, bevelSize: 0.008, bevelSegments: 2, curveSegments: 10 }).rotateX(-PI / 2);
+    const b = new PartBuilder();
+    b.add(xf(deck, 0, 0.105, 0), SM.deck);
+    b.add(xf(new THREE.BoxGeometry(0.075, 0.004, 1.28), 0, 0.1505, 0), SM.stripe);
+    for (const sz of [-0.52, 0.52]) {
+      for (const sx of [-0.2, 0.2]) b.add(xf(new THREE.CylinderGeometry(0.058, 0.058, 0.07, 14).rotateZ(PI / 2), sx, 0.058, sz), SM.wheel);
+      b.add(xf(new THREE.BoxGeometry(0.09, 0.05, 0.3), 0, 0.085, sz), SM.truck);
+      b.add(xf(new THREE.CylinderGeometry(0.02, 0.02, 0.42, 8).rotateZ(PI / 2), 0, 0.058, sz), SM.truck);
+    }
+    b.build(this.board);
+  }
+  _buildBody() {
+    const b = new PartBuilder();
+    const prof = COAT_PROFILE.map(([r, y]) => new THREE.Vector2(r, y));
+    b.add(new THREE.LatheGeometry(prof, 24).scale(1, 1, 0.86), SM.coat);
+    for (const sx of [-1, 1]) b.add(xf(new THREE.SphereGeometry(0.135, 14, 10), sx * 0.31, 0.5, 0), SM.coat);
+    // fluffy white hem
+    b.add(xf(new THREE.TorusGeometry(0.415, 0.07, 10, 28).rotateX(PI / 2), 0, -0.16, 0, 0, 0, 0, 1, 1, 0.86), SM.fur);
+    for (let i = 0; i < 18; i++) {
+      const a = (i / 18) * TAU;
+      b.add(xf(new THREE.SphereGeometry(0.062 + (i % 3) * 0.012, 8, 6), Math.cos(a) * 0.42, -0.17 + Math.sin(i * 2.1) * 0.02, Math.sin(a) * 0.42 * 0.86), SM.fur);
+    }
+    // collar
+    b.add(xf(new THREE.TorusGeometry(0.17, 0.065, 10, 20).rotateX(PI / 2), 0, 0.6, 0), SM.fur);
+    for (let i = 0; i < 10; i++) { const a = (i / 10) * TAU; b.add(xf(new THREE.SphereGeometry(0.055, 8, 6), Math.cos(a) * 0.17, 0.6, Math.sin(a) * 0.17), SM.fur); }
+    // front fur line
+    for (let i = 0; i < 11; i++) {
+      const y = -0.1 + i * 0.066;
+      b.add(xf(new THREE.SphereGeometry(0.046 + (i % 2) * 0.008, 8, 6), i % 2 ? 0.012 : -0.012, y, coatRadiusAt(y) * 0.86 + 0.01), SM.fur);
+    }
+    // belt + gold buckle
+    b.add(xf(new THREE.CylinderGeometry(0.415, 0.42, 0.09, 24, 1, true), 0, 0.17, 0, 0, 0, 0, 1, 1, 0.86), SM.black);
+    b.add(xf(new THREE.BoxGeometry(0.17, 0.13, 0.03), 0, 0.17, 0.375), SM.gold);
+    b.add(xf(new THREE.BoxGeometry(0.095, 0.06, 0.034), 0, 0.17, 0.375), SM.black);
+    b.build(this.torso);
+  }
+  _buildHead() {
+    this.head.position.set(0, 0.8, 0.02);
+    const b = new PartBuilder();
+    b.add(new THREE.SphereGeometry(0.21, 22, 16), SM.skin);
+    b.add(xf(new THREE.SphereGeometry(0.052, 12, 10), 0, -0.01, 0.21), SM.nose);
+    for (const sx of [-1, 1]) {
+      b.add(xf(new THREE.SphereGeometry(0.024, 8, 6), sx * 0.078, 0.055, 0.19), SM.eye);
+      b.add(xf(new THREE.SphereGeometry(0.048, 10, 8), sx * 0.128, -0.03, 0.158, 0, sx * 0.55, 0, 1, 0.7, 0.35), SM.cheek);
+      b.add(xf(new THREE.SphereGeometry(0.03, 8, 6), sx * 0.082, 0.115, 0.185, 0, 0, sx * -0.25, 1.5, 0.55, 0.6), SM.fur);
+    }
+    for (const [x, y, z, r] of [[0, 0.0, -0.13, 0.13], [0.11, -0.02, -0.1, 0.1], [-0.11, -0.02, -0.1, 0.1], [0.17, -0.03, 0.0, 0.085], [-0.17, -0.03, 0.0, 0.085], [0, -0.1, -0.12, 0.11]]) {
+      b.add(xf(new THREE.SphereGeometry(r, 10, 8), x, y, z), SM.fur);      // white hair under the hat
+    }
+    b.add(xf(buildHatGeometry(), 0, 0.085, 0, -0.1), SM.coat);
+    b.add(xf(new THREE.TorusGeometry(0.195, 0.058, 10, 24).rotateX(PI / 2), 0, 0.115, -0.005, -0.1), SM.fur);
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * TAU;
+      b.add(xf(new THREE.SphereGeometry(0.05 + (i % 3) * 0.01, 8, 6), Math.cos(a) * 0.2, 0.115, Math.sin(a) * 0.2 - 0.005), SM.fur);
+    }
+    b.build(this.head);
+    this.pompom = new THREE.Mesh(new THREE.SphereGeometry(0.085, 14, 10), SM.fur);
+    this.pompom.castShadow = true;
+    this.pompom.position.copy(this.pomAnchor);
+    this.head.add(this.pompom);
+    // beard: big fluffy mass + jaw bumps + chest tufts + mustache
+    this.beard.position.set(0, -0.05, 0.05);
+    const bb = new PartBuilder();
+    bb.add(xf(new THREE.SphereGeometry(0.2, 18, 14), 0, -0.11, 0.07, 0, 0, 0, 1.14, 1.02, 0.92), SM.fur);
+    for (let i = 0; i < 13; i++) {
+      const a = lerp(-1.25, 1.25, i / 12), y = -0.06 - Math.cos(a) * 0.1 - (i % 2) * 0.05;
+      bb.add(xf(new THREE.SphereGeometry(0.07 + (i % 3) * 0.014, 8, 6), Math.sin(a) * 0.2, y, 0.1 + Math.cos(a) * 0.09), SM.fur);
+    }
+    for (const [x, y, z, r] of [[0, -0.3, 0.11, 0.1], [0.1, -0.27, 0.09, 0.085], [-0.1, -0.27, 0.09, 0.085], [0, -0.38, 0.09, 0.075], [0.05, -0.35, 0.08, 0.06], [-0.05, -0.35, 0.08, 0.06]]) {
+      bb.add(xf(new THREE.SphereGeometry(r, 8, 6), x, y, z), SM.fur);
+    }
+    for (const sx of [-1, 1]) bb.add(xf(new THREE.SphereGeometry(0.055, 10, 8), sx * 0.068, -0.01, 0.19, 0, 0, sx * -0.3, 1.55, 0.62, 0.75), SM.fur);
+    bb.build(this.beard);
+  }
+  _buildArms() {
+    for (const [arm, sx] of [[this.armL, 1], [this.armR, -1]]) {
+      arm.position.set(sx * 0.33, 0.5, 0);
+      const b = new PartBuilder();
+      b.add(limbGeo(0.09, 0.08, [0, 0, 0], [0, -0.28, 0]), SM.coat);
+      b.add(xf(new THREE.SphereGeometry(0.082, 12, 10), 0, -0.28, 0), SM.coat);
+      b.add(limbGeo(0.08, 0.072, [0, -0.28, 0], [0, -0.5, 0.1]), SM.coat);
+      const cuff = new THREE.TorusGeometry(0.078, 0.045, 8, 16);
+      cuff.applyQuaternion(_qt.setFromUnitVectors(_vd.set(0, 0, 1), _va.set(0, -0.22, 0.1).normalize()));
+      b.add(cuff.translate(0, -0.485, 0.093), SM.fur);
+      b.add(xf(new THREE.SphereGeometry(0.088, 12, 10), 0, -0.56, 0.127, 0, 0, 0, 1, 1.1, 1), SM.black);
+      b.add(xf(new THREE.SphereGeometry(0.04, 8, 6), sx * -0.07, -0.535, 0.15), SM.black);
+      b.build(arm);
+    }
+  }
+  _buildLegs() {
+    const thighG = new THREE.CylinderGeometry(0.1, 0.115, 1, 12, 1, true).translate(0, 0.5, 0);
+    const shinG = new THREE.CylinderGeometry(0.088, 0.1, 1, 12, 1, true).translate(0, 0.5, 0);
+    const kneeG = new THREE.SphereGeometry(0.1, 12, 10);
+    for (const [leg, sx, fz] of [[this.legR, -1, 0.3], [this.legL, 1, -0.28]]) {
+      const thigh = new THREE.Mesh(thighG, SM.pants), shin = new THREE.Mesh(shinG, SM.pants), knee = new THREE.Mesh(kneeG, SM.pants);
+      thigh.castShadow = shin.castShadow = knee.castShadow = true;
+      const boot = new THREE.Group();
+      boot.position.set(-Math.sin(RIDER_YAW) * fz, DECK_TOP, Math.cos(RIDER_YAW) * fz);
+      boot.rotation.y = RIDER_YAW * 0.5 + sx * 0.28;
+      const b = new PartBuilder();
+      b.add(xf(new THREE.CapsuleGeometry(0.075, 0.16, 4, 10).rotateX(PI / 2), 0, 0.075, 0.05, 0, 0, 0, 1.05, 0.9, 1), SM.black);
+      b.add(xf(new THREE.CylinderGeometry(0.084, 0.078, 0.2, 12), 0, 0.2, 0), SM.black);
+      b.build(boot);
+      leg.add(thigh, shin, knee, boot);
+      leg.userData = { thigh, shin, knee, sx, foot: boot.position };
+    }
+  }
+  _buildSack() {
+    this.sack.position.set(0, 0.27, -0.43);
+    this.sack.rotation.x = -0.18;
+    const b = new PartBuilder();
+    b.add(xf(new THREE.SphereGeometry(0.27, 18, 14), 0, 0, 0, 0, 0, 0, 1.0, 1.12, 0.9), SM.sack);
+    b.add(xf(new THREE.CylinderGeometry(0.075, 0.12, 0.12, 12, 1, true), 0, 0.32, 0), SM.sack);
+    b.add(xf(new THREE.ConeGeometry(0.115, 0.1, 10, 1, true).rotateX(PI), 0, 0.41, 0), SM.sack);
+    b.add(xf(new THREE.TorusGeometry(0.088, 0.02, 8, 16).rotateX(PI / 2), 0, 0.345, 0), SM.rope);
+    b.build(this.sack);
+  }
+
+  /** Put Santa on the road: frame = road frame, x = lateral offset, h = height above the road, yaw/pitch = board attitude. */
+  place(frame, x, h, yaw, pitch) {
+    this.root.position.copy(frame.p).addScaledVector(frame.r, x).addScaledVector(frame.u, h);
+    const c = Math.cos(yaw), s = Math.sin(yaw);
+    _f.copy(frame.t).multiplyScalar(c).addScaledVector(frame.r, s);
+    _r.copy(frame.r).multiplyScalar(c).addScaledVector(frame.t, -s);
+    _u.crossVectors(_r, _f).normalize();
+    _x.copy(_r).negate();
+    this.root.quaternion.setFromRotationMatrix(_m4.makeBasis(_x, _u, _f));
+    if (pitch) this.root.quaternion.multiply(_q.setFromAxisAngle(_X, -pitch));
+  }
+
+  _spring(spr, anchor, dt, maxOff) {               // stiffness 40, damping 6, relative-velocity damping so steady speed gives no lag
+    if (!spr.init) { spr.p.copy(anchor); spr.prev.copy(anchor); spr.v.set(0, 0, 0); spr.init = true; return; }
+    const steps = Math.max(1, Math.ceil(dt / 0.008)), h = dt / steps;
+    _av.subVectors(anchor, spr.prev).divideScalar(Math.max(dt, 1e-4));
+    for (let i = 0; i < steps; i++) {
+      spr.v.x += (SPRING_K * (anchor.x - spr.p.x) - SPRING_C * (spr.v.x - _av.x)) * h;
+      spr.v.y += (SPRING_K * (anchor.y - spr.p.y) - SPRING_C * (spr.v.y - _av.y)) * h;
+      spr.v.z += (SPRING_K * (anchor.z - spr.p.z) - SPRING_C * (spr.v.z - _av.z)) * h;
+      spr.p.addScaledVector(spr.v, h);
+    }
+    spr.prev.copy(anchor);
+    _off.subVectors(spr.p, anchor);
+    const l = _off.length();
+    if (l > maxOff) { spr.p.copy(anchor).addScaledVector(_off, maxOff / l); spr.v.multiplyScalar(0.5); }
+  }
+
+  /** st: { lean (rad, + = right), speedFrac 0..1, air, vx, time, idle } */
+  animate(dt, st) {
+    this.compress = Math.max(0, this.compress - dt * 4.5);
+    const hipY = lerp(0.9, 0.76, st.speedFrac) - this.compress * 0.2 + (st.idle ? Math.sin(st.time * 1.6) * 0.008 : 0);
+    const pitch = 0.1 + 0.22 * st.speedFrac + this.compress * 0.3;
+    this.torso.position.set(0, hipY, 0);
+    this.torso.rotation.x = pitch;
+    this.rider.rotation.set(0, RIDER_YAW, st.lean);               // lean into the turn, pivoting at the board
+    this.board.rotation.z = st.lean * 0.5;
+    this.head.rotation.set(-pitch * 0.7, -st.lean * 0.6, -st.lean * 0.25);
+    const bal = 0.35 + 0.75 * st.speedFrac + (st.air ? 0.5 : 0) - this.compress * 0.3, ln = st.lean / (CONFIG.physics.maxLeanDeg * DEG);
+    this.armL.rotation.set(-0.25, 0, bal + ln * 0.45);
+    this.armR.rotation.set(-0.25, 0, -(bal - ln * 0.45));
+    for (const leg of [this.legL, this.legR]) {
+      const d = leg.userData;
+      _H.set(d.sx * 0.11, hipY, 0);
+      _A.set(d.foot.x, DECK_TOP + 0.22, d.foot.z);
+      solveKnee(_H, _A, _bend.set(d.sx * 0.45, 0, 1), _K);
+      setLimb(d.thigh, _H, _K); setLimb(d.shin, _K, _A);
+      d.knee.position.copy(_K);
+    }
+    this.beard.rotation.set(Math.sin(st.time * 7.1) * 0.03 * (0.3 + st.speedFrac) - this.compress * 0.25, 0, Math.sin(st.time * 5.3) * 0.02 - clamp(st.vx, -4, 4) * 0.025);
+    // pompom + sack follow with spring motion
+    this.root.updateMatrixWorld(true);
+    _va.copy(this.pomAnchor).applyMatrix4(this.head.matrixWorld);
+    this._spring(this.pom, _va, dt, 0.2);
+    this.head.getWorldQuaternion(_wq).invert();
+    _off.subVectors(this.pom.p, _va).applyQuaternion(_wq);
+    this.pompom.position.copy(this.pomAnchor).add(_off);
+    _va.copy(this.sackHome).applyMatrix4(this.torso.matrixWorld);
+    this._spring(this.sackSpr, _va, dt, 0.15);
+    this.torso.getWorldQuaternion(_wq).invert();
+    _off.subVectors(this.sackSpr.p, _va).applyQuaternion(_wq);
+    this.sack.position.copy(this.sackHome).add(_off);
+    this.sack.rotation.z = _off.x * 1.5;
+  }
+
+  /** Back to the riding pose after a crash. */
+  resetPose() {
+    for (const p of this.parts) {
+      p.home.parent.add(p.obj);
+      p.obj.position.copy(p.home.pos); p.obj.quaternion.copy(p.home.quat); p.obj.scale.copy(p.home.scale);
+    }
+    this.pom.init = false; this.sackSpr.init = false;
+    this.compress = 0;
+  }
+}
+
+/* =====================================================================
+   RAGDOLL - Santa's parts fly apart, the sack bursts into gifts
+   ===================================================================== */
+class Ragdoll {
+  constructor(scene) {
+    this.scene = scene;
+    this.bodies = [];
+    this.active = false;
+    this.spot = new THREE.Vector3();
+    this.giftPool = [];
+    for (let i = 0; i < CONFIG.physics.ragdoll.giftsMax; i++) {
+      const obj = new THREE.Group();
+      const box = new THREE.Mesh(GEO.giftBox, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 }));
+      const rib = new THREE.Mesh(GEO.giftRibbon, new THREE.MeshStandardMaterial({ vertexColors: true, color: 0xffffff, roughness: 0.5 }));
+      box.castShadow = rib.castShadow = true;
+      obj.add(box, rib);
+      obj.visible = false;
+      scene.add(obj);
+      this.giftPool.push({ obj, box, rib, vel: new THREE.Vector3(), ang: new THREE.Vector3(), r: 0.27, live: false });
+    }
+  }
+  start(santa, vel) {
+    const R = CONFIG.physics.ragdoll, G = CONFIG.gameplay;
+    santa.root.updateMatrixWorld(true);
+    this.bodies = santa.parts.map((p) => {
+      this.scene.attach(p.obj);                                   // keep world transform, detach from the hierarchy
+      return {
+        obj: p.obj, r: p.r, home: p.home,
+        vel: new THREE.Vector3(vel.x + (Math.random() - 0.5) * 5, vel.y + 2 + Math.random() * 3.5, vel.z + (Math.random() - 0.5) * 5),
+        ang: new THREE.Vector3((Math.random() - 0.5) * 14, (Math.random() - 0.5) * 14, (Math.random() - 0.5) * 14),
+      };
+    });
+    santa.sack.getWorldPosition(_va);
+    const n = R.giftsMin + Math.floor(Math.random() * (R.giftsMax - R.giftsMin + 1));
+    this.giftPool.forEach((g, i) => {
+      g.live = i < n;
+      g.obj.visible = g.live;
+      if (!g.live) return;
+      g.box.material.color.setHex(G.giftColors[i % G.giftColors.length]);
+      g.rib.material.color.setHex(G.giftRibbons[i % G.giftRibbons.length]);
+      g.obj.position.copy(_va);
+      g.obj.quaternion.identity();
+      g.obj.scale.setScalar(0.8 + Math.random() * 0.5);
+      g.vel.set(vel.x * 0.8 + (Math.random() - 0.5) * 9, vel.y + 3.5 + Math.random() * 5, vel.z * 0.8 + (Math.random() - 0.5) * 9);
+      g.ang.set((Math.random() - 0.5) * 16, (Math.random() - 0.5) * 16, (Math.random() - 0.5) * 16);
+    });
+    this.spot.copy(santa.root.position);
+    this.active = true;
+  }
+  _step(b, dt, groundFn) {
+    const R = CONFIG.physics.ragdoll;
+    b.vel.y -= R.gravity * dt;
+    b.obj.position.addScaledVector(b.vel, dt);
+    const w = b.ang.length();
+    if (w > 1e-4) b.obj.quaternion.premultiply(_q.setFromAxisAngle(_va.copy(b.ang).divideScalar(w), w * dt));
+    const gy = groundFn(b.obj.position.x, b.obj.position.z) + b.r;
+    if (b.obj.position.y < gy) {
+      b.obj.position.y = gy;
+      if (b.vel.y < 0) {
+        b.vel.y = -b.vel.y * R.restitution;                       // bounce on the snow
+        if (b.vel.y < 0.8) b.vel.y = 0;
+        b.vel.x *= R.friction; b.vel.z *= R.friction;
+        b.ang.multiplyScalar(0.7);
+      }
+      const f = Math.exp(-dt * 6);                                // sliding friction once resting
+      b.vel.x *= f; b.vel.z *= f; b.ang.multiplyScalar(Math.exp(-dt * 4));
+    }
+  }
+  update(dt, groundFn) {
+    if (!this.active) return;
+    for (const b of this.bodies) this._step(b, dt, groundFn);
+    for (const g of this.giftPool) if (g.live) this._step(g, dt, groundFn);
+  }
+  centroid(out) {
+    out.set(0, 0, 0);
+    if (!this.bodies.length) return out;
+    for (const b of this.bodies) out.add(b.obj.position);
+    return out.divideScalar(this.bodies.length);
+  }
+  reset(santa) {
+    santa.resetPose();
+    this.bodies = [];
+    for (const g of this.giftPool) { g.obj.visible = false; g.live = false; }
+    this.active = false;
+  }
+}
+
+/* =====================================================================
+   PARTICLES / SNOWFALL / SPEED LINES
+   ===================================================================== */
+class Particles {
+  constructor(max, material) {
+    this.max = max; this.n = 0;
+    this.pos = new Float32Array(max * 3); this.col = new Float32Array(max * 3); this.dat = new Float32Array(max * 2);
+    this.vel = new Float32Array(max * 3);
+    this.life = new Float32Array(max); this.maxLife = new Float32Array(max);
+    this.s0 = new Float32Array(max); this.s1 = new Float32Array(max); this.alpha = new Float32Array(max);
+    this.grav = new Float32Array(max); this.drag = new Float32Array(max);
+    const geo = this.geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage));
+    geo.setAttribute('aColor', new THREE.BufferAttribute(this.col, 3).setUsage(THREE.DynamicDrawUsage));
+    geo.setAttribute('aData', new THREE.BufferAttribute(this.dat, 2).setUsage(THREE.DynamicDrawUsage));
+    geo.setDrawRange(0, 0);
+    this.points = new THREE.Points(geo, material);
+    this.points.frustumCulled = false;
+  }
+  emit(x, y, z, vx, vy, vz, life, s0, s1, alpha, r, g, b, grav = 0, drag = 0) {
+    if (this.n >= this.max) return;
+    const i = this.n++;
+    this.pos[i * 3] = x; this.pos[i * 3 + 1] = y; this.pos[i * 3 + 2] = z;
+    this.vel[i * 3] = vx; this.vel[i * 3 + 1] = vy; this.vel[i * 3 + 2] = vz;
+    this.col[i * 3] = r; this.col[i * 3 + 1] = g; this.col[i * 3 + 2] = b;
+    this.life[i] = this.maxLife[i] = life;
+    this.s0[i] = s0; this.s1[i] = s1; this.alpha[i] = alpha; this.grav[i] = grav; this.drag[i] = drag;
+  }
+  update(dt) {
+    const { pos, vel, col, dat, life, maxLife, s0, s1, alpha, grav, drag } = this;
+    let i = 0;
+    while (i < this.n) {
+      life[i] -= dt;
+      if (life[i] <= 0) {                                         // swap-remove
+        const j = --this.n;
+        if (j !== i) {
+          for (let k = 0; k < 3; k++) { pos[i * 3 + k] = pos[j * 3 + k]; vel[i * 3 + k] = vel[j * 3 + k]; col[i * 3 + k] = col[j * 3 + k]; }
+          life[i] = life[j]; maxLife[i] = maxLife[j]; s0[i] = s0[j]; s1[i] = s1[j]; alpha[i] = alpha[j]; grav[i] = grav[j]; drag[i] = drag[j];
+        }
+        continue;
+      }
+      const k = Math.exp(-drag[i] * dt), t = 1 - life[i] / maxLife[i];
+      vel[i * 3] *= k; vel[i * 3 + 1] = vel[i * 3 + 1] * k - grav[i] * dt; vel[i * 3 + 2] *= k;
+      pos[i * 3] += vel[i * 3] * dt; pos[i * 3 + 1] += vel[i * 3 + 1] * dt; pos[i * 3 + 2] += vel[i * 3 + 2] * dt;
+      dat[i * 2] = lerp(s0[i], s1[i], t);
+      dat[i * 2 + 1] = alpha[i] * Math.min(1, t * 10) * (1 - t * t);
+      i++;
+    }
+    this.geo.setDrawRange(0, this.n);
+    this.geo.attributes.position.needsUpdate = true;
+    this.geo.attributes.aColor.needsUpdate = true;
+    this.geo.attributes.aData.needsUpdate = true;
+  }
+  clear() { this.n = 0; this.geo.setDrawRange(0, 0); }
+}
+
+function buildSnowfall() {
+  const E = CONFIG.env, N = E.snowCount, [bx, by, bz] = E.snowBox;
+  const seed = new Float32Array(N * 3), dat = new Float32Array(N * 2), rnd = mulberry32(77);
+  for (let i = 0; i < N; i++) {
+    seed[i * 3] = rnd() * bx; seed[i * 3 + 1] = rnd() * by; seed[i * 3 + 2] = rnd() * bz;
+    dat[i * 2] = lerp(E.snowSize[0], E.snowSize[1], rnd()); dat[i * 2 + 1] = rnd() * TAU;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(seed, 3));
+  geo.setAttribute('aData', new THREE.BufferAttribute(dat, 2));
+  const mat = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 }, uCam: { value: new THREE.Vector3() }, uBox: { value: new THREE.Vector3(bx, by, bz) },
+      uVel: { value: new THREE.Vector3(E.snowFall[0], E.snowFall[1], E.snowFall[2]) }, uScale: { value: 600 },
+      uFogNear: { value: CONFIG.fog.near }, uFogFar: { value: CONFIG.fog.far },
+    },
+    vertexShader: /* glsl */`
+      attribute vec2 aData;
+      uniform float uTime, uScale, uFogNear, uFogFar;
+      uniform vec3 uCam, uBox, uVel;
+      varying float vAlpha;
+      void main() {
+        vec3 p = position + uVel * uTime;
+        p.x += sin(uTime * 0.9 + aData.y) * 0.7;
+        p.z += cos(uTime * 0.7 + aData.y * 1.3) * 0.7;
+        p = mod(p - uCam + uBox * 0.5, uBox) - uBox * 0.5 + uCam;   // wrap around the camera so it never runs out
+        vec4 mv = viewMatrix * vec4(p, 1.0);
+        gl_Position = projectionMatrix * mv;
+        float dist = max(-mv.z, 0.1);
+        gl_PointSize = min(aData.x * uScale / dist, 64.0);
+        vec3 e = abs(p - uCam) / (uBox * 0.5);
+        float edge = 1.0 - smoothstep(0.8, 1.0, max(e.x, max(e.y, e.z)));
+        vAlpha = edge * smoothstep(0.6, 2.5, dist) * (1.0 - 0.85 * smoothstep(uFogNear, uFogFar, dist));
+      }`,
+    fragmentShader: /* glsl */`
+      varying float vAlpha;
+      void main() {
+        float d = length(gl_PointCoord - 0.5) * 2.0;
+        gl_FragColor = vec4(vec3(1.0), smoothstep(1.0, 0.1, d) * vAlpha * 0.9);
+      }`,
+    transparent: true, depthWrite: false,
+  });
+  const pts = new THREE.Points(geo, mat);
+  pts.frustumCulled = false;
+  return pts;
+}
+
+const speedLines = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+  uniforms: { uTime: { value: 0 }, uOpacity: { value: 0 }, uAspect: { value: 1 } },
+  vertexShader: /* glsl */`varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
+  fragmentShader: /* glsl */`
+    uniform float uTime, uOpacity, uAspect;
+    varying vec2 vUv;
+    float hash(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
+    void main() {
+      vec2 p = vUv * 2.0 - 1.0;
+      p.x *= uAspect;
+      float r = length(p);
+      float seg = atan(p.y, p.x) / 6.2831853 * 90.0;
+      float id = floor(seg), f = fract(seg), h = hash(id);
+      float t = fract(uTime * (1.4 + h * 2.2) + h * 17.0);            // each streak flies outwards
+      float r0 = mix(0.45, 1.5, t), len = 0.22 + 0.25 * hash(id + 3.0);
+      float line = smoothstep(0.07, 0.0, abs(f - 0.5)) * step(0.62, h);
+      float band = smoothstep(r0, r0 + 0.05, r) * (1.0 - smoothstep(r0 + len, r0 + len + 0.08, r));
+      float a = line * band * sin(3.14159 * t) * smoothstep(0.55, 1.15, r) * uOpacity;
+      gl_FragColor = vec4(1.0, 1.0, 1.0, a);
+    }`,
+  transparent: true, depthTest: false, depthWrite: false,
+}));
+speedLines.renderOrder = 999;
+speedLines.frustumCulled = false;
+
+/* =====================================================================
+   CAMERA RIG - every value comes from CONFIG.camera
+   ===================================================================== */
+const _cp = new THREE.Vector3(), _cl = new THREE.Vector3(), _cv = new THREE.Vector3(), _cc = new THREE.Vector3(), _cf = makeFrame();
+
+class CameraRig {
+  constructor(cam) {
+    this.cam = cam;
+    this.pos = new THREE.Vector3(); this.posVel = new THREE.Vector3();
+    this.look = new THREE.Vector3(); this.lookVel = new THREE.Vector3();
+    this.fov = CONFIG.camera.fov.min; this.fovVel = { v: 0 };
+    this.roll = 0; this.mode = 0;
+    this.impulse = 0; this.impulseRate = 0;
+    this.landT = 1; this.punchT = 1;
+    this.orbitAngle = 0.9; this.crashAngle = 0; this.crashT = 0; this.crash = false;
+    this.noiseT = 0; this.snap = true; this.warnAmt = 0;
+  }
+  cycleMode() { this.mode = (this.mode + 1) % CONFIG.camera.modes.length; }
+  shake(amount, decay) { if (amount > this.impulse) { this.impulse = amount; this.impulseRate = amount / decay; } }
+  punch() { this.punchT = 0; }
+  land() { this.landT = 0; }
+  onCrash(spot) {
+    this.crash = true; this.crashT = 0;
+    this.crashAngle = Math.atan2(this.pos.z - spot.z, this.pos.x - spot.x);
+    this.shake(CONFIG.camera.shake.crash, CONFIG.camera.shake.crashDecay);
+  }
+  reset() { this.crash = false; this.impulse = 0; this.landT = 1; this.punchT = 1; this.roll = 0; this.snap = true; }
+
+  update(dt, g) {
+    const C = CONFIG.camera, cam = this.cam, ph = g.phys, R = CONFIG.physics.ragdoll;
+    this.noiseT += dt; this.landT += dt; this.punchT += dt;
+    if (this.crash) this.crashT += dt;
+    this.warnAmt = g.warnAmt;
+    const mph = g.mph, sf = clamp((mph - C.fov.minMph) / (C.fov.maxMph - C.fov.minMph), 0, 1), m = C.modes[this.mode];
+    const p = g.santaPos, t = g.santaT, r = g.santaR, u = g.santaU;
+    let posSmooth = C.chase.posSmooth, lookSmooth = C.chase.lookSmooth, fovT = C.fov.min, fovSmooth = C.fov.smooth, along = 0;
+    const bob = this.landT < C.jump.landBobTime ? -C.jump.landBob * Math.sin(PI * this.landT / C.jump.landBobTime) : 0;
+
+    if (this.crash) {                                              // stop following, look at the body, zoom in, then orbit
+      g.ragdoll.centroid(_cc);
+      _cl.copy(_cc);
+      fovT = lerp(C.crash.fovStart, C.crash.fovEnd, smoothstep(0, 1, clamp(this.crashT / R.slowMoTime, 0, 1)));
+      fovSmooth = 0.12; lookSmooth = 0.12;
+      if (this.crashT > R.slowMoTime) {
+        this.crashAngle += C.crash.orbitSpeed * dt;
+        _cp.copy(_cc).add(_cv.set(Math.cos(this.crashAngle) * C.crash.orbitRadius, C.crash.orbitHeight, Math.sin(this.crashAngle) * C.crash.orbitRadius));   // circle the spot where Santa came to rest
+        posSmooth = 0.7;
+      } else _cp.copy(this.pos);
+    } else if (m.name === 'chase') {
+      const swing = clamp(-g.frame.k / C.chase.bendK, -1, 1) * C.chase.bendSwing;       // swing to the outside of bends
+      const back = C.chase.back + C.speed.back * sf;                                       // pull back and drop at speed
+      const up = C.chase.up - C.speed.down * sf + C.bend.rise * this.warnAmt - (ph.air ? C.jump.drop : 0) + bob;
+      _cp.copy(p).addScaledVector(t, -back).addScaledVector(u, up).addScaledVector(r, swing);
+      _cl.copy(p).addScaledVector(t, C.chase.lookAhead + C.bend.lookAhead * this.warnAmt).addScaledVector(u, C.chase.lookUp);
+      if (ph.air) posSmooth += C.jump.lag;                                                  // extra lag in the air
+      fovT = lerp(C.fov.min, C.fov.max, sf);
+      along = -back;
+    } else if (m.name === 'low') {
+      _cp.copy(p).addScaledVector(t, -m.back).addScaledVector(u, m.up + bob);
+      _cl.copy(p).addScaledVector(t, m.lookAhead).addScaledVector(u, m.lookUp);
+      fovT = m.fov; along = -m.back;
+    } else if (m.name === 'side') {
+      const lat = clamp(m.side + ph.x * 0.5, -m.sideMax, m.sideMax);                 // from the road centre, so it never enters the forest
+      _cp.copy(p).addScaledVector(r, lat - ph.x).addScaledVector(u, m.up + bob).addScaledVector(t, 1);
+      _cl.copy(p).addScaledVector(t, m.lookAhead).addScaledVector(u, m.lookUp);
+      fovT = m.fov;
+    } else {                                                        // front shot, looking back at Santa's face
+      _cp.copy(p).addScaledVector(t, m.ahead).addScaledVector(u, m.up + bob);
+      _cl.copy(p).addScaledVector(u, m.lookUp);
+      fovT = m.fov; along = m.ahead;
+    }
+
+    if (!this.crash && g.state === 'run') {
+      // Critically damped smoothing trails a moving target by velocity * smoothing time. At 75 mph that would add
+      // 6 units on top of the 7 the spec asks for and shrink Santa to a dot, so feed the target its own velocity:
+      // the smoothing still absorbs every jolt, the distance stays exactly as configured.
+      _cv.set(t.x * ph.v + r.x * ph.vx, t.y * ph.v, t.z * ph.v + r.z * ph.vx);   // jump height is left uncompensated: Santa rises in frame
+      _cp.addScaledVector(_cv, C.chase.posSmooth); _cl.addScaledVector(_cv, C.chase.lookSmooth);
+    }
+    if (g.state === 'start' || g.state === 'intro') {                // slow orbit on the title screen, fly-in on start
+      this.orbitAngle += C.intro.orbitSpeed * dt;
+      _cv.set(Math.cos(this.orbitAngle) * C.intro.orbitRadius, C.intro.orbitHeight, Math.sin(this.orbitAngle) * C.intro.orbitRadius).add(p);
+      _cc.copy(p).addScaledVector(u, 2.6);
+      if (g.state === 'start') { _cp.copy(_cv); _cl.copy(_cc); this.fov = 55; }
+      else {
+        const e = easeInOut(clamp(g.introT / C.intro.duration, 0, 1));
+        _cp.lerpVectors(_cv, _cp, e); _cl.lerpVectors(_cc, _cl, e);
+        this.fov = lerp(55, fovT, e);
+      }
+      this.pos.copy(_cp); this.look.copy(_cl);
+      this.posVel.set(0, 0, 0); this.lookVel.set(0, 0, 0); this.fovVel.v = 0;
+      this.snap = false;
+    } else if (this.snap) {
+      this.pos.copy(_cp); this.look.copy(_cl);
+      this.posVel.set(0, 0, 0); this.lookVel.set(0, 0, 0);
+      this.fov = fovT; this.fovVel.v = 0; this.snap = false;
+    } else {
+      smoothDampV3(this.pos, _cp, this.posVel, posSmooth, dt);
+      smoothDampV3(this.look, _cl, this.lookVel, lookSmooth, dt);
+      this.fov = smoothDamp(this.fov, fovT, this.fovVel, fovSmooth, dt);
+    }
+    // never clip into the snow: stay above the road surface / terrain under the camera. The camera lags behind its
+    // target at speed, so measure the road height where the lens really is, not where the target is.
+    const behind = _cv.copy(this.pos).sub(p).dot(t);
+    let floor = planeY(this.pos.x, this.pos.z) + C.minClearance;
+    if (!this.crash) floor = Math.max(floor, g.road.frameAt(Math.max(0, ph.s + behind), _cf).p.y + C.minClearance);
+    if (this.pos.y < floor) this.pos.y = floor;
+
+    const leanRoll = clamp(g.leanNow * C.rollFollow, -C.rollMaxDeg * DEG, C.rollMaxDeg * DEG);
+    this.roll = damp(this.roll, this.crash ? 0 : leanRoll, 8, dt);
+    const amp = C.shake.handHeld + (this.crash ? 0 : C.shake.speedMax * smoothstep(C.shake.speedStartMph, C.fov.maxMph, mph)) + this.impulse;
+    this.impulse = Math.max(0, this.impulse - this.impulseRate * dt);
+    const n = this.noiseT * C.shake.noiseFreq;
+    const sx = (noise1(n) + 0.5 * noise1(n * 2.13 + 31)) * amp * 0.66;
+    const sy = (noise1(n + 57.3) + 0.5 * noise1(n * 2.31 + 91)) * amp * 0.66;
+    cam.position.copy(this.pos);
+    cam.lookAt(this.look);
+    cam.position.add(_cv.set(sx, sy, 0).applyQuaternion(cam.quaternion));
+    if (cam.position.y < floor) cam.position.y = floor;                 // shake must not push the lens into the snow either
+    cam.rotateZ(-this.roll + noise1(n * 0.7 + 13) * amp * 0.12);
+    const punch = this.punchT < C.gift.punchTime ? C.gift.fovPunch * Math.sin(PI * this.punchT / C.gift.punchTime) : 0;
+    cam.fov = this.fov - punch;
+    cam.updateProjectionMatrix();
+  }
+}
+
+/* =====================================================================
+   HUD
+   ===================================================================== */
+const $ = (id) => document.getElementById(id);
+class HUD {
+  constructor() {
+    this.hud = $('hud'); this.speed = $('speedNum'); this.fill = $('speedFill'); this.score = $('score'); this.gifts = $('giftCount');
+    this.comboEl = $('combo'); this.warnEl = $('warning'); this.arrow = $('warnArrow');
+    this.screens = { start: $('startScreen'), over: $('gameOverScreen'), pause: $('pauseScreen') };
+    this.fps = $('fps');
+    this.last = { speed: -1, score: -1, gifts: -1, warn: false, dir: 0 };
+  }
+  setSpeed(mph) {
+    const v = Math.round(mph);
+    if (v !== this.last.speed) { this.speed.textContent = v; this.last.speed = v; }
+    this.fill.style.transform = 'scaleX(' + clamp(mph / CONFIG.physics.maxSpeedMph, 0, 1).toFixed(3) + ')';
+  }
+  setScore(n) { if (n !== this.last.score) { this.score.textContent = n.toLocaleString('en-US'); this.last.score = n; } }
+  setGifts(n) { if (n !== this.last.gifts) { this.gifts.textContent = 'x ' + n; this.last.gifts = n; } }
+  combo(mult) {
+    this.comboEl.textContent = 'x' + mult;
+    this.comboEl.classList.remove('pop');
+    void this.comboEl.offsetWidth;                                 // restart the bounce animation
+    this.comboEl.classList.add('pop');
+  }
+  clearCombo() { this.comboEl.classList.remove('pop'); }
+  warn(show, dir) {
+    if (show !== this.last.warn) { this.warnEl.classList.toggle('show', show); this.last.warn = show; }
+    if (show && dir !== this.last.dir) { this.arrow.classList.toggle('left', dir < 0); this.last.dir = dir; }
+  }
+  show(name, on) { this.screens[name].classList.toggle('show', on); }
+  toggle() { this.hud.classList.toggle('hidden'); }
+  boot() { this.hud.classList.remove('booting'); }
+  setFps(text) { this.fps.textContent = text; }
+  toggleFps() { this.fps.classList.toggle('show'); }
+  reset() {
+    this.clearCombo(); this.warn(false, 0);
+    this.last.speed = this.last.score = this.last.gifts = -1;
+    this.setSpeed(0); this.setScore(0); this.setGifts(0);
+  }
+  gameOver(score, gifts, best, isBest) {
+    $('finalScore').textContent = score.toLocaleString('en-US');
+    $('finalGifts').textContent = gifts;
+    $('finalBest').textContent = best.toLocaleString('en-US');
+    $('newBest').classList.toggle('show', isBest);
+    this.show('over', true);
+  }
+}
+
+/* =====================================================================
+   GAME - state machine, fixed-step physics, effects
+   ===================================================================== */
+const _ev = new THREE.Vector3(), _ec = new THREE.Color();
+const groundAt = (x, z) => planeY(x, z) + 0.08;
+/** Bake the sky into a small environment map for the glossy materials (boots, buckle, wheels, ice). */
+function makeEnvironment() {
+  const pm = new THREE.PMREMGenerator(renderer);
+  const s = new THREE.Scene();
+  s.add(new THREE.Mesh(sky.geometry, sky.material));
+  const tex = pm.fromScene(s, 0.03, 0.1, 3000).texture;
+  pm.dispose();
+  return tex;
+}
+
+class Game {
+  constructor() {
+    initShared();
+    MAT.halo = makePointMaterial(true);
+    MAT.snowPuff = makePointMaterial(false);
+    MAT.sparkle = makePointMaterial(true);
+    this.env = makeEnvironment();
+    this.road = new Road(1);
+    scene.add(this.road.group);
+    this.terrain = new Terrain();
+    scene.add(this.terrain.mesh);
+    this.santa = new Santa(this.env);
+    scene.add(this.santa.root);
+    this.ragdoll = new Ragdoll(scene);
+    this.puffs = new Particles(1500, MAT.snowPuff);
+    this.sparkles = new Particles(500, MAT.sparkle);
+    scene.add(this.puffs.points, this.sparkles.points);
+    this.snow = buildSnowfall();
+    scene.add(this.snow);
+    scene.add(speedLines);
+    this.scene = scene; this.renderer = renderer; this.camera = camera; this.input = input;
+    this.rig = new CameraRig(camera);
+    this.hud = new HUD();
+    this.audio = new AudioEngine();
+    this.frame = makeFrame();
+    this.santaPos = new THREE.Vector3(); this.santaT = new THREE.Vector3(); this.santaR = new THREE.Vector3(); this.santaU = new THREE.Vector3();
+    this.roadY = 0; this.mph = 0; this.speedFrac = 0; this.leanNow = 0; this.warnAmt = 0;
+    this.state = 'start'; this.paused = false; this.timeScale = 1; this.time = 0; this.acc = 0;
+    this.best = 0;
+    try { this.best = Number(localStorage.getItem(CONFIG.gameplay.bestKey)) || 0; } catch (e) { /* storage unavailable */ }
+    const q = new URLSearchParams(location.search);
+    this.seed = q.has('seed') ? Number(q.get('seed')) >>> 0 : (Date.now() ^ 0x5f3759df) >>> 0;
+    this.resetWorld(this.seed);
+    this.rig.update(0.016, this);
+
+    // post-processing: HDR scene -> bloom -> ACES tone mapping + sRGB
+    this.composer = new EffectComposer(renderer);
+    this.composer.renderTarget1.samples = 0;
+    this.composer.renderTarget2.samples = pixelRatio >= 1.75 ? 2 : CONFIG.render.msaaSamples;
+    this.composer.addPass(new RenderPass(scene, camera));
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight),
+      CONFIG.render.bloom.strength, CONFIG.render.bloom.radius, CONFIG.render.bloom.threshold);
+    this.composer.addPass(this.bloom);
+    this.composer.addPass(new OutputPass());
+    this.resize();
+    window.addEventListener('resize', () => this.resize());
+
+    this.fpsFrames = 0; this.fpsTime = 0; this.slowCount = 0;
+    this._frame = (now) => this.tick(now);
+    this.lastT = performance.now();
+    requestAnimationFrame(this._frame);
+  }
+
+  resize() {
+    const w = window.innerWidth, h = window.innerHeight;
+    renderer.setSize(w, h, false);
+    this.composer.setPixelRatio(pixelRatio);
+    this.composer.setSize(w, h);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    speedLines.material.uniforms.uAspect.value = w / h;
+  }
+
+  resetWorld(seed) {
+    this.seed = seed;
+    this.road.reset(seed);
+    this.ragdoll.reset(this.santa);
+    this.puffs.clear(); this.sparkles.clear();
+    this.phys = { s: 12, x: 0, vx: 0, v: 0, lean: 0, h: 0, vy: 0, air: false, yaw: 0, airYaw0: 0, slideAmt: 0, sliding: false, slideDir: 1, slideTimer: 0, bankCd: 0, onIce: false, prevS: 12 };
+    this.prev = { s: 12, x: 0, h: 0, lean: 0, yaw: 0 };
+    this.startS = 12;
+    this.giftScore = 0; this.score = 0; this.gifts = 0; this.combo = 1; this.lastGiftT = -10;
+    this.acc = 0; this.timeScale = 1; this.crashT = 0; this.introT = 0; this.warnAmt = 0; this.sprayAcc = 0;
+    this.nextGust = 3 + Math.random() * 4;
+    this.mph = 0; this.speedFrac = 0; this.leanNow = 0;
+    this.road.update(this.phys.s);
+    this.updateSanta(1, 0.016);
+  }
+
+  /* ---------- input ---------- */
+  onKey(code) {
+    this.audio.start();
+    switch (code) {
+      case 'Space': case 'Enter': if (this.state === 'start') this.beginIntro(); break;
+      case 'KeyR': if (this.state !== 'start') this.restart(); break;
+      case 'KeyP': if (this.state === 'run' || this.state === 'intro' || this.state === 'crash') this.togglePause(); break;
+      case 'KeyM': this.audio.setMuted(!this.audio.muted); break;
+      case 'KeyH': this.hud.toggle(); break;
+      case 'KeyC': this.rig.cycleMode(); break;
+      case 'KeyF': this.hud.toggleFps(); break;
+    }
+  }
+  beginIntro() {
+    this.state = 'intro'; this.introT = 0;
+    this.hud.show('start', false);
+    requestAnimationFrame(() => this.hud.boot());
+  }
+  restart() {
+    this.resetWorld((this.seed * 1664525 + 1013904223) >>> 0);
+    this.state = 'run';
+    this.crashReason = '';
+    this.phys.v = CONFIG.physics.startSpeedMph / MPH;
+    this.rig.reset();
+    this.hud.show('over', false); this.hud.show('start', false);
+    this.hud.reset();
+    this.hud.boot();
+    this.audio.resume();
+  }
+  togglePause() {
+    this.paused = !this.paused;
+    this.hud.show('pause', this.paused);
+    if (this.paused) this.audio.suspend(); else this.audio.resume();
+  }
+
+  /* ---------- physics: fixed 1/120 s steps in road coordinates (s along, x across) ---------- */
+  onIce(s, x) {
+    for (const c of this.road.chunks.values()) for (const p of c.ice) {
+      if (s < p.s0 || s > p.s1) continue;
+      const t = (s - p.s0) / (p.s1 - p.s0), w = p.hw * Math.sqrt(Math.max(0, 1 - (2 * t - 1) * (2 * t - 1)));
+      if (Math.abs(x - p.x) < w) return true;
+    }
+    return false;
+  }
+  stepPhysics(dt) {
+    const P = CONFIG.physics, ph = this.phys, f = this.road.frameAt(ph.s, this.frame);
+    const steer = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+    const maxV = P.maxSpeedMph / MPH, minV = P.minBrakeSpeedMph / MPH, maxLean = P.maxLeanDeg * DEG;
+    // speed: gravity along the slope minus drag, brake never drops below 10 mph
+    const sinDown = -f.slope / Math.sqrt(1 + f.slope * f.slope);
+    ph.v += (P.gravity * sinDown - (P.dragQuad * ph.v * ph.v + P.dragLin)) * dt;
+    if (input.brake && !ph.air && ph.v > minV) ph.v = Math.max(minV, ph.v - P.brakeDecel * dt);
+    ph.v = clamp(ph.v, 2, maxV * 1.2);
+    // steering: input sets a target lean, the lean drives lateral acceleration
+    const sens = P.speedSensBase - (ph.v / maxV) * P.speedSensSlope;
+    ph.lean += (steer * maxLean - ph.lean) * (1 - Math.exp(-dt / P.leanTime));
+    const outward = -ph.v * ph.v * f.k * P.outwardFactor;                      // bends push Santa to the outside
+    let steerAcc = (ph.lean / maxLean) * P.leanToLateralAccel * sens;
+    ph.onIce = this.onIce(ph.s, ph.x);
+    const grip = P.grip * (ph.onIce ? P.iceGrip : 1), needed = Math.abs(outward) + Math.abs(steerAcc) * P.slideSteerWeight;
+    if (!ph.sliding && needed > grip) {
+      ph.sliding = true; ph.slideTimer = 0;
+      ph.slideDir = Math.abs(ph.lean) > 0.05 ? Math.sign(ph.lean) : (Math.abs(outward) > 0.1 ? -Math.sign(outward) : 1);
+    } else if (ph.sliding) {
+      if (needed < grip * P.slideRecover) { ph.slideTimer += dt; if (ph.slideTimer > P.slideRecoverTime) ph.sliding = false; }
+      else ph.slideTimer = 0;
+      steerAcc *= P.slideSteerPenalty;                                         // weaker steering while sliding
+    }
+    ph.slideAmt = damp(ph.slideAmt, ph.sliding ? 1 : 0, P.slideAmountRate, dt);
+    if (ph.air) {
+      ph.vx += (steerAcc * P.jump.airSteer - 0.5 * ph.vx) * dt;
+      ph.yaw = damp(ph.yaw, ph.airYaw0 + steer * P.jump.airYawRate, 6, dt);   // steering in the air twists the board a little
+    } else {
+      ph.vx += (outward + steerAcc - P.lateralDamping * (ph.onIce ? P.iceDamping : 1) * ph.vx) * dt;
+      ph.yaw = damp(ph.yaw, ph.sliding ? ph.slideDir * P.slideMaxYawDeg * DEG * ph.slideAmt : (ph.lean / maxLean) * 0.1, 10, dt);
+    }
+    ph.x += ph.vx * dt;
+    ph.prevS = ph.s;
+    ph.s += (ph.v * dt) / Math.sqrt(1 + f.slope * f.slope);
+    // jumps: take off at the crest of a big bump above 40 mph, ballistic flight
+    if (!ph.air) {
+      const bb = CONFIG.road.bigBump;
+      for (const b of this.road.bumps) {
+        const crest = b.s0 + b.len * bb.crest;
+        if (ph.prevS < crest && ph.s >= crest && ph.v * MPH > P.jump.minMph) {
+          const T = lerp(P.jump.airtimeMin, P.jump.airtimeMax, clamp((ph.v * MPH - P.jump.minMph) / (P.maxSpeedMph - P.jump.minMph), 0, 1));
+          ph.air = true; ph.h = 0.01; ph.vy = P.jump.gravity * T / 2; ph.airYaw0 = ph.yaw;
+        }
+      }
+    } else {
+      ph.vy -= P.jump.gravity * dt;
+      ph.h += ph.vy * dt;
+      if (ph.h <= 0 && ph.vy < 0) {
+        ph.h = 0; ph.vy = 0; ph.air = false;
+        if (Math.abs(ph.yaw) > P.jump.crashYawDeg * DEG) return this.crash('landing');
+        this.onLanding();
+      }
+    }
+    if (!ph.air) this.edges(dt, f);
+    if (this.state !== 'run') return;
+    for (const c of this.road.chunks.values()) {
+      if (ph.s < c.s0 - 6 || ph.s > c.s1 + 6) continue;
+      for (const o of c.obstacles) {
+        if (ph.h < o.h && Math.abs(o.s - ph.s) < o.r + 0.45 && Math.abs(o.x - ph.x) < o.r + 0.45) return this.crash(o.type);
+      }
+      for (let i = 0; i < c.gifts.length; i++) {
+        const g = c.gifts[i];
+        if (!g.taken && ph.h < 2.6 && Math.abs(g.s - ph.s) < 1.1 && Math.abs(g.x - ph.x) < 1.15) this.collect(c, i);
+      }
+    }
+    this.score = Math.floor(ph.s - this.startS) + this.giftScore;
+  }
+  /** Snow banks, fences and running off the road. */
+  edges(dt, f) {
+    const P = CONFIG.physics, ph = this.phys, ax = Math.abs(ph.x), sx = Math.sign(ph.x);
+    if (ph.bankCd > 0) ph.bankCd -= dt;
+    if (ax <= P.bank.start) return;
+    if (Math.sign(ph.vx) === sx) {                                            // touching the snow bank
+      if (ph.bankCd <= 0) { ph.v *= 1 - P.bank.speedLoss; ph.bankCd = P.bank.cooldown; this.onBank(sx); }
+      ph.vx = ph.sliding ? ph.vx * 0.6 : -sx * Math.max(Math.abs(ph.vx) * P.bank.bounce, P.bank.kick);   // a sliding board ploughs on
+    }
+    ph.vx -= sx * P.bank.spring * (ax - P.bank.start) * dt;
+    if (f.fence === sx && ax > P.fenceOffset - 0.3) {
+      if (ph.v * MPH > P.fenceCrashMph) return this.crash('fence');
+      if (ph.bankCd <= 0) { ph.v *= 1 - P.bank.speedLoss; ph.bankCd = P.bank.cooldown; this.onBank(sx); }
+      ph.vx = -sx * Math.max(Math.abs(ph.vx), P.bank.kick * 1.5);
+    }
+    if (ax > P.crashBeyond) return this.crash('offroad');
+  }
+
+  /* ---------- events ---------- */
+  collect(chunk, i) {
+    const G = CONFIG.gameplay, g = chunk.gifts[i];
+    chunk.takeGift(i);
+    this.combo = this.time - this.lastGiftT <= G.comboWindow ? Math.min(G.comboMax, this.combo + 1) : 1;
+    this.lastGiftT = this.time;
+    this.giftScore += G.giftPoints * this.combo;
+    this.gifts++;
+    this.score = Math.floor(this.phys.s - this.startS) + this.giftScore;
+    if (this.combo >= 2) this.hud.combo(this.combo);
+    this.audio.chime(this.combo);
+    this.rig.punch();
+    _ec.setHex(G.giftColors[g.color]);
+    for (let k = 0; k < CONFIG.effects.sparkleCount; k++) {                    // sparkle burst
+      const a = Math.random() * TAU, e = Math.random() * PI - PI / 2, sp = 2 + Math.random() * 4;
+      this.sparkles.emit(g.wx, g.wy, g.wz,
+        Math.cos(a) * Math.cos(e) * sp + this.santaT.x * this.phys.v * 0.5, Math.sin(e) * sp + 1.5, Math.sin(a) * Math.cos(e) * sp + this.santaT.z * this.phys.v * 0.5,
+        0.45 + Math.random() * 0.45, 0.34, 0.03, 1, lerp(_ec.r, 1, 0.45), lerp(_ec.g, 1, 0.45), lerp(_ec.b, 1, 0.45), 5, 1.2);
+    }
+  }
+  burst(n, spread, speed) {                                                    // snow puff around Santa
+    const p = this.santaPos;
+    for (let k = 0; k < n; k++) {
+      const a = Math.random() * TAU, sp = speed * (0.4 + Math.random() * 0.8);
+      this.puffs.emit(p.x + Math.cos(a) * spread * Math.random(), p.y + 0.15 + Math.random() * 0.3, p.z + Math.sin(a) * spread * Math.random(),
+        Math.cos(a) * sp + this.santaT.x * this.phys.v * 0.35, 0.8 + Math.random() * 2.2, Math.sin(a) * sp + this.santaT.z * this.phys.v * 0.35,
+        0.5 + Math.random() * 0.5, 0.5, 1.7, 0.5, 1, 1, 1, 3.5, 1.8);
+    }
+  }
+  onBank(side) {
+    this.burst(14, 0.5, 3);
+    this.rig.shake(CONFIG.camera.shake.bank, 0.25);
+    this.audio.bump();
+  }
+  onLanding() {
+    const ph = this.phys;
+    this.santa.compress = 1;
+    if (Math.abs(ph.yaw) > 0.2) { ph.sliding = true; ph.slideDir = Math.sign(ph.yaw); ph.slideTimer = 0; }
+    this.burst(26, 0.7, 4.5);
+    this.audio.thud(1);
+    this.rig.shake(CONFIG.camera.shake.landing, 0.3);
+    this.rig.land();
+  }
+  crash(reason) {
+    if (this.state !== 'run') return;
+    const ph = this.phys, f = this.frame, R = CONFIG.physics.ragdoll;
+    this.state = 'crash'; this.crashT = 0; this.timeScale = R.slowMoScale; this.crashReason = reason;
+    _ev.copy(f.t).multiplyScalar(ph.v).addScaledVector(f.r, ph.vx).addScaledVector(f.u, Math.max(ph.vy, 0));
+    this.ragdoll.start(this.santa, _ev);
+    this.rig.onCrash(this.ragdoll.spot);
+    this.audio.crash();
+    this.hud.warn(false);
+    this.burst(46, 1.0, 7);
+  }
+  gameOver() {
+    this.state = 'gameover';
+    const isBest = this.score > this.best;
+    if (isBest) {
+      this.best = this.score;
+      try { localStorage.setItem(CONFIG.gameplay.bestKey, String(this.best)); } catch (e) { /* storage unavailable */ }
+    }
+    this.hud.gameOver(this.score, this.gifts, this.best, isBest && this.score > 0);
+  }
+
+  /* ---------- per-frame ---------- */
+  updateSanta(alpha, dt) {
+    const ph = this.phys, pv = this.prev;
+    const f = this.road.frameAt(lerp(pv.s, ph.s, alpha), this.frame);
+    const live = this.state === 'run';
+    this.roadY = f.p.y;
+    this.leanNow = lerp(pv.lean, ph.lean, alpha);
+    const pitch = ph.air ? Math.atan2(ph.vy, Math.max(ph.v, 5)) * 0.5 : 0;
+    this.santa.place(f, lerp(pv.x, ph.x, alpha), lerp(pv.h, ph.h, alpha), lerp(pv.yaw, ph.yaw, alpha), pitch);
+    this.santaPos.copy(this.santa.root.position);
+    this.santaT.copy(f.t); this.santaR.copy(f.r); this.santaU.copy(f.u);
+    this.speedFrac = live ? clamp(ph.v / (CONFIG.physics.maxSpeedMph / MPH), 0, 1) : 0;
+    this.santa.animate(dt, { lean: this.leanNow, speedFrac: this.speedFrac, air: ph.air, vx: ph.vx, time: this.time, idle: !live });
+  }
+  updateWarning(dt) {
+    const ph = this.phys, look = Math.max(ph.v, 5) * CONFIG.camera.bend.warnTime;
+    let show = false, dir = 1;
+    if (this.state === 'run') {
+      for (const b of this.road.bends) {
+        if (b.s0 - look > ph.s) break;
+        if (ph.s < b.s0 + b.len) { show = true; dir = b.dir; }
+      }
+    }
+    this.hud.warn(show, dir);
+    this.warnAmt = damp(this.warnAmt, show ? 1 : 0, 3, dt);
+  }
+  emitEffects(dt) {
+    const ph = this.phys, P = CONFIG.physics, E = CONFIG.effects, p = this.santaPos, t = this.santaT, r = this.santaR;
+    if (this.state === 'run' && !ph.air) {                                     // wheel spray: hard turns, slides, braking
+      const ln = Math.abs(ph.lean) / (P.maxLeanDeg * DEG);
+      const spray = Math.max(ln > 0.55 ? (ln - 0.55) / 0.45 * 0.7 : 0, ph.slideAmt, input.brake ? 0.8 : 0) * clamp(ph.v / 12, 0, 1);
+      this.sprayAcc += spray * E.sprayRate * dt;
+      const side = Math.abs(ph.lean) > 0.05 ? -Math.sign(ph.lean) : (Math.random() < 0.5 ? -1 : 1);
+      while (this.sprayAcc >= 1) {
+        this.sprayAcc -= 1;
+        const back = Math.random() < 0.5 ? 0.52 : -0.52, sp = 1.5 + Math.random() * 3.5;
+        this.puffs.emit(p.x + t.x * back + r.x * side * 0.2, p.y + 0.08, p.z + t.z * back + r.z * side * 0.2,
+          r.x * side * sp + t.x * ph.v * 0.3, 0.6 + Math.random() * 2.2, r.z * side * sp + t.z * ph.v * 0.3,
+          0.3 + Math.random() * 0.4, 0.15, 0.6, 0.42, 1, 1, 1, 4, 2.2);
+      }
+    }
+    this.nextGust -= dt;                                                       // wind-blown snow drifting across the road
+    if (this.nextGust <= 0 && (this.state === 'run' || this.state === 'start' || this.state === 'intro')) {
+      this.nextGust = lerp(E.windPuffEvery[0], E.windPuffEvery[1], Math.random());
+      const ahead = 14 + Math.random() * 30, dir = Math.random() < 0.5 ? -1 : 1, sp = 4 + Math.random() * 4;
+      for (let i = 0; i < 26; i++) {
+        const d = ahead + Math.random() * 12, lat = dir * (5 + Math.random() * 6);
+        this.puffs.emit(p.x + t.x * d + r.x * lat, p.y - d * 0.1 + 0.2 + Math.random() * 0.5, p.z + t.z * d + r.z * lat,
+          -r.x * dir * sp + (Math.random() - 0.5), 0.2 + Math.random() * 0.5, -r.z * dir * sp + (Math.random() - 0.5),
+          2.2 + Math.random() * 1.6, 1.3, 3.2, 0.17, 1, 1, 1, 0, 0.2);
+      }
+    }
+  }
+  update(dt) {
+    const P = CONFIG.physics, R = P.ragdoll, C = CONFIG.camera, ph = this.phys;
+    this.time += dt;
+    if (this.state === 'start' || this.state === 'intro') {
+      if (this.state === 'intro') {
+        this.introT += dt;
+        if (this.introT >= C.intro.duration) { this.state = 'run'; ph.v = P.startSpeedMph / MPH; ph.prevS = ph.s; }
+      }
+      this.updateSanta(1, dt);
+    } else if (this.state === 'run') {
+      this.acc += dt * this.timeScale;
+      let steps = 0;
+      while (this.acc >= P.fixedDt && this.state === 'run' && steps < 12) {
+        const pv = this.prev;
+        pv.s = ph.s; pv.x = ph.x; pv.h = ph.h; pv.lean = ph.lean; pv.yaw = ph.yaw;
+        this.stepPhysics(P.fixedDt);
+        this.acc -= P.fixedDt; steps++;
+      }
+      if (steps === 12) this.acc = 0;
+      if (this.state === 'run') this.updateSanta(this.acc / P.fixedDt, dt);
+    } else {
+      this.crashT += dt;
+      if (this.state === 'crash') {
+        this.timeScale = this.crashT < R.slowMoTime ? R.slowMoScale : 1;
+        if (this.crashT >= R.gameOverDelay) this.gameOver();
+      }
+      this.ragdoll.update(dt * this.timeScale, groundAt);
+    }
+    this.mph = damp(this.mph, this.state === 'run' ? ph.v * MPH : 0, 14, dt);
+    if (this.state === 'run' || this.state === 'start' || this.state === 'intro') this.road.update(ph.s);
+    for (const c of this.road.chunks.values()) c.animateGifts(this.time);
+    this.updateWarning(dt);
+    this.emitEffects(dt);
+    const fxDt = dt * (this.state === 'crash' ? this.timeScale : 1);
+    this.puffs.update(fxDt); this.sparkles.update(fxDt);
+    this.rig.update(dt, this);
+    this.hud.setSpeed(this.mph); this.hud.setScore(this.score); this.hud.setGifts(this.gifts);
+    this.audio.update(this.speedFrac, ph.slideAmt, input.brake && this.state === 'run' ? 1 : 0, this.state === 'run');
+
+    // world followers
+    camera.getWorldDirection(_cv);
+    this.terrain.update(camera.position.x + _cv.x * 220, camera.position.z + _cv.z * 220, this.road);
+    sky.position.copy(camera.position);
+    mountains.position.copy(camera.position);
+    this.snow.material.uniforms.uTime.value = this.time;
+    this.snow.material.uniforms.uCam.value.copy(camera.position);
+    const scale = renderer.domElement.height / (2 * Math.tan(camera.fov * DEG / 2));
+    for (const m of POINT_MATS) m.uniforms.uScale.value = scale;
+    this.snow.material.uniforms.uScale.value = scale;
+    updateSunShadow(_cv.copy(this.santaPos).addScaledVector(this.santaT, 28));
+    const sl = CONFIG.effects.speedLines;
+    speedLines.material.uniforms.uTime.value = this.time;
+    speedLines.material.uniforms.uOpacity.value = this.state === 'run' ? sl.maxOpacity * smoothstep(sl.startMph, CONFIG.physics.maxSpeedMph, this.mph) : 0;
+  }
+  tick(now) {
+    requestAnimationFrame(this._frame);
+    if (this.hold) return;                                         // debug: freeze the loop for automated captures
+    const raw = (now - this.lastT) / 1000;
+    this.lastT = now;
+    const dt = clamp(raw, 0, CONFIG.physics.maxFrameDt);
+    if (!this.paused && dt > 0) this.update(dt);
+    this.composer.render(dt);
+    // fps meter + adaptive resolution
+    this.fpsFrames++; this.fpsTime += raw;
+    if (this.fpsTime >= 0.5) {
+      const fps = this.fpsFrames / this.fpsTime;
+      this.hud.setFps(fps.toFixed(0) + ' fps  x' + pixelRatio.toFixed(2));
+      if (CONFIG.render.adaptiveResolution && !this.paused && document.visibilityState === 'visible') {
+        this.slowCount = fps < 48 ? this.slowCount + 1 : 0;
+        if (this.slowCount >= 4 && pixelRatio > 1) {
+          pixelRatio = Math.max(1, pixelRatio - 0.25);
+          renderer.setPixelRatio(pixelRatio);
+          this.resize();
+          this.slowCount = 0;
+        } else if (this.slowCount >= 6 && pixelRatio > CONFIG.render.minPixelRatio) {   // still slow at 1x: render a little softer
+          pixelRatio = Math.max(CONFIG.render.minPixelRatio, pixelRatio - 0.25);
+          renderer.setPixelRatio(pixelRatio);
+          this.resize();
+          this.slowCount = 0;
+        }
+      }
+      this.fpsFrames = 0; this.fpsTime = 0;
+    }
+  }
+  /** Debug helper for automated play-testing: advance the simulation without rendering. */
+  debugAdvance(seconds) { for (let i = 0; i < seconds * 60; i++) this.update(1 / 60); }
+}
+
+const game = new Game();
+window.__SD = game;
+
+</script>
+</body>
+</html>
